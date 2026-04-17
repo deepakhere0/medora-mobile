@@ -51,3 +51,7 @@ export {
   useUpdateProfile,
   patientProfileKeys,
 } from './hooks/usePatientProfile';
+
+// AI Chat
+export { useAIChat } from './hooks/useAIChat';
+export type { ChatMessage, AIResponseData, SymptomCheckResponse, AIUsage } from './types/ai.types';

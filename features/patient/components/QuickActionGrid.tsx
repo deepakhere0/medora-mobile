@@ -83,11 +83,11 @@ export function QuickActionGrid() {
       onPress: () => router.push('/(patient)/(tabs)/records' as any),
     },
     {
-      icon: 'document-text-outline',
-      label: 'Prescriptions',
-      color: '#059669',
-      bgColor: '#D1FAE5',
-      onPress: () => router.push('/(patient)/(tabs)/records' as any),
+      icon: 'sparkles-outline',
+      label: 'AI Health Chat',
+      color: '#7C3AED',
+      bgColor: '#EDE9FE',
+      onPress: () => router.push('/(patient)/ai-chat' as any),
     },
     {
       icon: 'warning-outline',
