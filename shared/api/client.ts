@@ -19,7 +19,7 @@ apiClient.interceptors.request.use(
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
-    console.log(`[API] ${config.method?.toUpperCase()} ${config.baseURL}${config.url}`);
+    console.log(`[API] ${config.method?.toUpperCase()} ${config.url} — token: ${token ? 'present' : 'MISSING'}`);
     return config;
   },
   (error) => Promise.reject(error)

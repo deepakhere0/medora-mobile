@@ -1,112 +1,46 @@
-import React, { useState, useCallback } from 'react';
+import React from 'react';
 import {
   View,
   Text,
-  ScrollView,
-  TouchableOpacity,
   StyleSheet,
+  ScrollView,
+  Pressable,
   SafeAreaView,
   Alert,
   Switch,
   Platform,
 } from 'react-native';
-import Constants from 'expo-constants';
-import { router } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import * as Haptics from 'expo-haptics';
+import Constants from 'expo-constants';
 import { useTheme } from '@/shared/ui/theme/ThemeProvider';
-import { Typography } from '@/shared/ui/tokens/typography';
-import { Spacing } from '@/shared/ui/tokens/spacing';
-import { Avatar, Badge, Input, Button } from '@/shared/ui';
-import { Skeleton } from '@/shared/ui';
 import { useAuth } from '@/shared/auth/useAuth';
-import { usePatientProfile, useUpdateProfile } from '@/features/patient/hooks/usePatientProfile';
-import type { PatientProfile } from '@/features/patient/types/patient.types';
 
-type FormData = Partial<PatientProfile> & { allergiesText?: string };
-
-function FieldRow({ icon, label, value, colors }: {
-  icon: React.ComponentProps<typeof Ionicons>['name'];
-  label: string;
-  value?: string;
-  colors: any;
-}) {
-  if (!value) return null;
-  return (
-    <View style={[rowStyles.row, { borderBottomColor: colors.borderLight }]}>
-      <View style={[rowStyles.iconWrap, { backgroundColor: colors.backgroundSecondary }]}>
-        <Ionicons name={icon} size={16} color={colors.textTertiary} />
-      </View>
-      <View style={rowStyles.text}>
-        <Text style={[Typography.caption, { color: colors.textTertiary, fontFamily: 'Inter_600SemiBold', textTransform: 'uppercase', letterSpacing: 0.5 }]}>
-          {label}
-        </Text>
-        <Text style={[Typography.bodySmall, { color: colors.text, fontFamily: 'Inter_500Medium' }]}>
-          {value}
-        </Text>
-      </View>
-    </View>
-  );
-}
-
-const rowStyles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingVertical: Spacing.md, borderBottomWidth: 1 },
-  iconWrap: { width: 36, height: 36, borderRadius: 10, justifyContent: 'center', alignItems: 'center', flexShrink: 0 },
-  text: { flex: 1, gap: 2 },
-});
-
-function SectionCard({ title, children, colors }: { title: string; children: React.ReactNode; colors: any }) {
-  return (
-    <View style={[sectionStyles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-      <Text style={[Typography.subtitle, { color: colors.text, marginBottom: Spacing.md }]}>{title}</Text>
-      {children}
-    </View>
-  );
-}
-
-const sectionStyles = StyleSheet.create({
-  card: { borderRadius: 16, borderWidth: 1, padding: Spacing.lg, marginBottom: Spacing.lg },
-});
+type IoniconName = React.ComponentProps<typeof Ionicons>['name'];
 
 export default function ProfileScreen() {
-  const { colors, themePref, setThemePref } = useTheme();
+  const { colors, isDark, toggleTheme } = useTheme();
   const user = useAuth((s) => s.user);
   const logout = useAuth((s) => s.logout);
-  const { data: profile, isLoading, isError, refetch } = usePatientProfile();
-  const { mutateAsync: updateProfile, isPending: isSaving } = useUpdateProfile();
+  const router = useRouter();
 
-  const [isEditing, setIsEditing] = useState(false);
-  const [formData, setFormData] = useState<FormData>({});
+  const userName    = user?.name         ?? 'User';
+  const userEmail   = user?.email        ?? '';
+  const userPhone   = user?.phone        ?? '';
+  const patientCode = user?.patient_code ?? '';
+  const appVersion  = Constants.expoConfig?.version ?? '1.0.0';
 
-  const startEditing = useCallback(() => {
-    setFormData({ ...profile, allergiesText: profile?.allergies?.join(', ') ?? '' });
-    setIsEditing(true);
-  }, [profile]);
+  const initials = userName
+    .split(' ')
+    .map((n) => n[0])
+    .join('')
+    .toUpperCase()
+    .slice(0, 2);
 
-  const cancelEditing = useCallback(() => {
-    setIsEditing(false);
-    setFormData({});
-  }, []);
-
-  const handleSave = async () => {
-    try {
-      const { allergiesText, ...rest } = formData;
-      await updateProfile({
-        ...rest,
-        allergies: allergiesText ? allergiesText.split(',').map((s) => s.trim()).filter(Boolean) : [],
-      });
-      setIsEditing(false);
-      setFormData({});
-    } catch {
-      Alert.alert('Error', 'Could not save profile. Please try again.');
-    }
-  };
-
-  const handleLogout = async () => {
+  const handleLogout = () => {
     if (Platform.OS === 'web') {
       if (!window.confirm('Are you sure you want to log out?')) return;
-      await logout();
-      router.replace('/(auth)/role-select');
+      logout().then(() => router.replace('/(auth)/role-select' as any));
       return;
     }
     Alert.alert('Log Out', 'Are you sure you want to log out?', [
@@ -116,175 +50,125 @@ export default function ProfileScreen() {
         style: 'destructive',
         onPress: async () => {
           await logout();
-          router.replace('/(auth)/role-select');
+          router.replace('/(auth)/role-select' as any);
         },
       },
     ]);
   };
 
-  const displayName = profile?.name ?? user?.name ?? 'User';
-  const appVersion = Constants.expoConfig?.version ?? '1.0.0';
-
-  const field = (key: keyof FormData, label: string, placeholder?: string) => (
-    <Input
-      key={key}
-      label={label}
-      value={String(formData[key] ?? '')}
-      onChangeText={(v) => setFormData((p) => ({ ...p, [key]: v }))}
-      placeholder={placeholder}
-    />
-  );
+  const menuSections: { title: string; items: { icon: IoniconName; label: string; route: string | null }[] }[] = [
+    {
+      title: 'My Health',
+      items: [
+        { icon: 'calendar-outline',      label: 'Appointments',   route: '/(patient)/(tabs)/appointments' },
+        { icon: 'document-text-outline', label: 'Health Records', route: '/(patient)/(tabs)/records' },
+        { icon: 'sparkles-outline',      label: 'AI Health Chat', route: '/(patient)/ai-chat' },
+        { icon: 'medical-outline',       label: 'Prescriptions',  route: '/(patient)/(tabs)/records' },
+      ],
+    },
+    {
+      title: 'Account',
+      items: [
+        { icon: 'shield-checkmark-outline', label: 'Privacy & Security', route: null },
+        { icon: 'help-circle-outline',      label: 'Help Center',        route: null },
+        { icon: 'information-circle-outline', label: 'About Medora',     route: null },
+      ],
+    },
+  ];
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
+    <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
       <ScrollView
-        contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={styles.scrollContent}
       >
-        {/* Avatar hero */}
-        <View style={styles.heroSection}>
-          <View style={styles.avatarWrap}>
-            <Avatar
-              name={displayName}
-              uri={profile?.avatar_url ?? user?.avatar_url}
-              size="xl"
-            />
-            <TouchableOpacity
-              style={[styles.cameraBtn, { backgroundColor: colors.primary, borderColor: colors.background }]}
-              onPress={() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {})}
-            >
-              <Ionicons name="camera-outline" size={14} color="#fff" />
-            </TouchableOpacity>
+        {/* ── Profile Header ──────────────────────────────── */}
+        <View style={styles.profileHeader}>
+          <View style={[styles.avatarLarge, { backgroundColor: colors.primary }]}>
+            <Text style={styles.avatarLargeText}>{initials}</Text>
           </View>
-          <Text style={[Typography.h3, { color: colors.text }]}>{displayName}</Text>
-          <Text style={[Typography.bodySmall, { color: colors.textSecondary }]}>
-            {profile?.email ?? user?.email}
-          </Text>
-          {profile?.blood_group && (
-            <Badge text={`Blood: ${profile.blood_group}`} variant="error" size="sm" style={{ marginTop: 4 }} />
+          <Text style={[styles.profileName, { color: colors.text }]}>{userName}</Text>
+          <Text style={[styles.profileEmail, { color: colors.textSecondary }]}>{userEmail}</Text>
+          {!!patientCode && (
+            <View style={[styles.codeBadge, { backgroundColor: colors.primaryLight }]}>
+              <Text style={[styles.codeText, { color: colors.primary }]}>ID: {patientCode}</Text>
+            </View>
           )}
         </View>
 
-        {/* Loading skeletons */}
-        {isLoading && (
-          <View style={[sectionStyles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <Skeleton width="40%" height={16} borderRadius={6} style={{ marginBottom: Spacing.lg }} />
-            {Array.from({ length: 4 }, (_, i) => (
-              <Skeleton key={i} width="100%" height={44} borderRadius={8} style={{ marginBottom: Spacing.sm }} />
+        {/* ── Personal Information ────────────────────────── */}
+        <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <Text style={[styles.cardTitle, { color: colors.text }]}>Personal Information</Text>
+
+          <InfoRow icon="person-outline" label="Full Name" value={userName} colors={colors} />
+          <View style={[styles.divider, { backgroundColor: colors.border }]} />
+          <InfoRow icon="mail-outline" label="Email" value={userEmail || 'Not set'} colors={colors} />
+          <View style={[styles.divider, { backgroundColor: colors.border }]} />
+          <InfoRow icon="call-outline" label="Phone" value={userPhone || 'Not set'} colors={colors} />
+          <View style={[styles.divider, { backgroundColor: colors.border }]} />
+          <InfoRow icon="id-card-outline" label="Patient Code" value={patientCode || 'N/A'} colors={colors} isLast />
+        </View>
+
+        {/* ── Menu Sections ────────────────────────────────── */}
+        {menuSections.map((section, si) => (
+          <View
+            key={si}
+            style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}
+          >
+            <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>
+              {section.title.toUpperCase()}
+            </Text>
+            {section.items.map((item, ii) => (
+              <React.Fragment key={ii}>
+                <Pressable
+                  style={({ pressed }) => [styles.menuItem, pressed && { opacity: 0.65 }]}
+                  onPress={() => item.route && router.push(item.route as any)}
+                  disabled={!item.route}
+                >
+                  <View style={[styles.menuIconWrap, { backgroundColor: colors.backgroundSecondary }]}>
+                    <Ionicons name={item.icon} size={18} color={colors.primary} />
+                  </View>
+                  <Text style={[styles.menuItemLabel, { color: colors.text }]}>{item.label}</Text>
+                  <Ionicons name="chevron-forward" size={16} color={colors.textTertiary} />
+                </Pressable>
+                {ii < section.items.length - 1 && (
+                  <View style={[styles.divider, { backgroundColor: colors.border, marginLeft: 50 }]} />
+                )}
+              </React.Fragment>
             ))}
           </View>
-        )}
+        ))}
 
-        {/* Error */}
-        {isError && !isLoading && (
-          <View style={[styles.errorBox, { backgroundColor: colors.errorLight, borderColor: colors.error }]}>
-            <Ionicons name="alert-circle-outline" size={16} color={colors.error} />
-            <Text style={[Typography.bodySmall, { color: colors.error, flex: 1 }]}>
-              Couldn't load profile
-            </Text>
-            <TouchableOpacity onPress={() => refetch()}>
-              <Text style={[Typography.caption, { color: colors.error, fontFamily: 'Inter_600SemiBold' }]}>Retry</Text>
-            </TouchableOpacity>
-          </View>
-        )}
-
-        {/* View mode */}
-        {!isLoading && !isError && !isEditing && (
-          <>
-            <SectionCard title="Personal Information" colors={colors}>
-              <FieldRow icon="person-outline"    label="Full Name"     value={profile?.name}     colors={colors} />
-              <FieldRow icon="mail-outline"       label="Email"         value={profile?.email}         colors={colors} />
-              <FieldRow icon="call-outline"       label="Phone"         value={profile?.phone}         colors={colors} />
-              <FieldRow icon="calendar-outline"   label="Date of Birth" value={profile?.date_of_birth} colors={colors} />
-              <FieldRow icon="transgender-outline" label="Gender"       value={profile?.gender}        colors={colors} />
-              <FieldRow icon="water-outline"      label="Blood Group"   value={profile?.blood_group}   colors={colors} />
-              <FieldRow icon="call-outline"       label="Emergency Contact" value={profile?.emergency_contact} colors={colors} />
-            </SectionCard>
-
-            {profile?.allergies && profile.allergies.length > 0 && (
-              <SectionCard title="Allergies" colors={colors}>
-                <View style={styles.allergyRow}>
-                  {profile.allergies.map((a) => (
-                    <Badge key={a} text={a} variant="warning" size="md" />
-                  ))}
-                </View>
-              </SectionCard>
-            )}
-
-            <Button
-              title="Edit Profile"
-              variant="outline"
-              size="lg"
-              fullWidth
-              onPress={startEditing}
-              style={{ marginBottom: Spacing.lg }}
+        {/* ── Preferences ─────────────────────────────────── */}
+        <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>PREFERENCES</Text>
+          <View style={styles.menuItem}>
+            <View style={[styles.menuIconWrap, { backgroundColor: colors.backgroundSecondary }]}>
+              <Ionicons name={isDark ? 'moon' : 'sunny-outline'} size={18} color={colors.primary} />
+            </View>
+            <Text style={[styles.menuItemLabel, { color: colors.text }]}>Dark Mode</Text>
+            <Switch
+              value={isDark}
+              onValueChange={toggleTheme}
+              trackColor={{ false: colors.border, true: colors.primary }}
+              thumbColor="#FFFFFF"
             />
-          </>
-        )}
+          </View>
+        </View>
 
-        {/* Edit mode */}
-        {isEditing && (
-          <>
-            <SectionCard title="Edit Information" colors={colors}>
-              <View style={styles.formGap}>
-                {field('name', 'Full Name')}
-                <Input label="Email" value={formData.email ?? ''} onChangeText={() => {}} disabled />
-                {field('phone', 'Phone')}
-                {field('date_of_birth', 'Date of Birth', 'YYYY-MM-DD')}
-                {field('gender', 'Gender')}
-                {field('blood_group', 'Blood Group')}
-                <Input
-                  label="Allergies (comma-separated)"
-                  value={formData.allergiesText ?? ''}
-                  onChangeText={(v) => setFormData((p) => ({ ...p, allergiesText: v }))}
-                  placeholder="e.g. Penicillin, Peanuts"
-                />
-                {field('emergency_contact', 'Emergency Contact')}
-              </View>
-            </SectionCard>
+        {/* ── Log Out ──────────────────────────────────────── */}
+        <Pressable
+          style={({ pressed }) => [
+            styles.logoutButton,
+            { borderColor: '#FF4D4F', opacity: pressed ? 0.7 : 1 },
+          ]}
+          onPress={handleLogout}
+        >
+          <Ionicons name="log-out-outline" size={20} color="#FF4D4F" />
+          <Text style={styles.logoutText}>Log Out</Text>
+        </Pressable>
 
-            <View style={styles.editActions}>
-              <Button title="Save Changes" variant="primary" size="lg" fullWidth loading={isSaving} onPress={handleSave} />
-              <Button title="Cancel" variant="ghost" size="lg" fullWidth onPress={cancelEditing} />
-            </View>
-          </>
-        )}
-
-        {/* Preferences */}
-        {!isEditing && (
-          <SectionCard title="Preferences" colors={colors}>
-            <View style={[rowStyles.row, { borderBottomColor: colors.borderLight }]}>
-              <View style={[rowStyles.iconWrap, { backgroundColor: colors.backgroundSecondary }]}>
-                <Ionicons name="moon-outline" size={16} color={colors.textTertiary} />
-              </View>
-              <Text style={[Typography.bodySmall, { color: colors.text, flex: 1 }]}>Dark Mode</Text>
-              <Switch
-                value={themePref === 'dark'}
-                onValueChange={(v) => {
-                  Haptics.selectionAsync().catch(() => {});
-                  setThemePref(v ? 'dark' : 'light');
-                }}
-                trackColor={{ false: colors.border, true: colors.primary }}
-                thumbColor="#fff"
-              />
-            </View>
-          </SectionCard>
-        )}
-
-        {/* Log out */}
-        {!isEditing && (
-          <TouchableOpacity
-            style={[styles.logoutBtn, { backgroundColor: colors.errorLight, borderColor: colors.error }]}
-            onPress={handleLogout}
-            activeOpacity={0.75}
-          >
-            <Ionicons name="log-out-outline" size={18} color={colors.error} />
-            <Text style={[Typography.button, { color: colors.error }]}>Log Out</Text>
-          </TouchableOpacity>
-        )}
-
-        <Text style={[Typography.caption, { color: colors.textTertiary, textAlign: 'center', paddingBottom: Spacing.md }]}>
+        <Text style={[styles.version, { color: colors.textTertiary }]}>
           Medora v{appVersion}
         </Text>
       </ScrollView>
@@ -292,48 +176,114 @@ export default function ProfileScreen() {
   );
 }
 
+/* ── Sub-components ─────────────────────────────────── */
+
+function InfoRow({
+  icon,
+  label,
+  value,
+  colors,
+  isLast = false,
+}: {
+  icon: IoniconName;
+  label: string;
+  value: string;
+  colors: any;
+  isLast?: boolean;
+}) {
+  return (
+    <View style={[styles.infoRow, isLast && { paddingBottom: 0 }]}>
+      <Ionicons name={icon} size={18} color={colors.textSecondary} />
+      <View style={styles.infoContent}>
+        <Text style={[styles.infoLabel, { color: colors.textSecondary }]}>{label}</Text>
+        <Text style={[styles.infoValue, { color: colors.text }]}>{value}</Text>
+      </View>
+    </View>
+  );
+}
+
+/* ── Styles ─────────────────────────────────────────── */
+
 const styles = StyleSheet.create({
-  safe: { flex: 1 },
-  content: { paddingHorizontal: Spacing['2xl'], paddingBottom: Spacing['4xl'] },
-  heroSection: {
-    alignItems: 'center',
-    paddingTop: Spacing['2xl'],
-    paddingBottom: Spacing['2xl'],
-    gap: Spacing.sm,
-  },
-  avatarWrap: { position: 'relative', marginBottom: Spacing.sm },
-  cameraBtn: {
-    position: 'absolute',
-    bottom: 2,
-    right: 2,
-    width: 30,
-    height: 30,
-    borderRadius: 15,
+  container: { flex: 1 },
+  scrollContent: { padding: 20, paddingBottom: 100 },
+
+  // Header
+  profileHeader: { alignItems: 'center', paddingVertical: 24, marginBottom: 8 },
+  avatarLarge: {
+    width: 84,
+    height: 84,
+    borderRadius: 42,
     justifyContent: 'center',
     alignItems: 'center',
-    borderWidth: 2,
+    marginBottom: 14,
   },
-  allergyRow: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },
-  formGap: { gap: Spacing.md },
-  editActions: { gap: Spacing.sm, marginBottom: Spacing.lg },
-  errorBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.sm,
-    padding: Spacing.md,
-    borderRadius: 12,
+  avatarLargeText: { color: '#FFF', fontSize: 30, fontWeight: '700' },
+  profileName: { fontSize: 22, fontWeight: '700', marginBottom: 4 },
+  profileEmail: { fontSize: 14, marginBottom: 10 },
+  codeBadge: { paddingHorizontal: 14, paddingVertical: 5, borderRadius: 12 },
+  codeText: { fontSize: 12, fontWeight: '600' },
+
+  // Card wrapper
+  card: {
+    borderRadius: 16,
     borderWidth: 1,
-    marginBottom: Spacing.lg,
+    padding: 16,
+    marginBottom: 16,
   },
-  logoutBtn: {
+  cardTitle: { fontSize: 16, fontWeight: '600', marginBottom: 14 },
+
+  // Info rows
+  infoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 10,
+  },
+  infoContent: { flex: 1 },
+  infoLabel: { fontSize: 12, marginBottom: 2 },
+  infoValue: { fontSize: 15, fontWeight: '500' },
+
+  // Divider
+  divider: { height: 1 },
+
+  // Section label
+  sectionLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 0.6,
+    marginBottom: 12,
+  },
+
+  // Menu items
+  menuItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 10,
+  },
+  menuIconWrap: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  menuItemLabel: { flex: 1, fontSize: 15 },
+
+  // Logout
+  logoutButton: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: Spacing.sm,
-    borderWidth: 1.5,
+    gap: 8,
+    paddingVertical: 14,
     borderRadius: 14,
-    paddingVertical: Spacing.lg,
-    marginBottom: Spacing.lg,
-    marginTop: Spacing.sm,
+    borderWidth: 1.5,
+    marginBottom: 16,
   },
+  logoutText: { color: '#FF4D4F', fontSize: 15, fontWeight: '600' },
+
+  // Footer
+  version: { textAlign: 'center', fontSize: 12, paddingBottom: 8 },
 });

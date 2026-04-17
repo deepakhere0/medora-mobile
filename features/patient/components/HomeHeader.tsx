@@ -32,7 +32,7 @@ export function HomeHeader({ name, avatarUrl, hasNotifications = false }: Props)
           {getGreeting()} 👋
         </Text>
         <Text style={[Typography.h2, { color: colors.text }]} numberOfLines={1}>
-          {name.split(' ')[0]}
+          {name}
         </Text>
       </View>
 

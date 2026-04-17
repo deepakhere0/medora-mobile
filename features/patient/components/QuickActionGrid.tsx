@@ -108,21 +108,22 @@ export function QuickActionGrid() {
 }
 
 const styles = StyleSheet.create({
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.md },
-  tile: { width: '47%' },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  tile: { width: '47%', height: 100 },
   tilePressable: {
+    flex: 1,
     borderRadius: 16,
     borderWidth: 1,
     padding: Spacing.lg,
     alignItems: 'center',
+    justifyContent: 'center',
     gap: Spacing.sm,
   },
   iconBubble: {
-    width: 52,
-    height: 52,
+    width: 48,
+    height: 48,
     borderRadius: 14,
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: 2,
   },
 });

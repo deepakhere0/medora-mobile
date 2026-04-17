@@ -62,6 +62,11 @@ export async function getDoctorById(id: string): Promise<DoctorListing> {
   return extractItem<DoctorListing>(data);
 }
 
+export async function getDoctorReviews(doctorId: string): Promise<any[]> {
+  const { data } = await apiClient.get(`/doctors/${doctorId}/reviews`);
+  return extractArray<any>(data, 'reviews');
+}
+
 export async function getProfile(): Promise<PatientProfile> {
   const { data } = await apiClient.get('/patient/profile');
   return extractItem<PatientProfile>(data);

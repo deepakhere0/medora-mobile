@@ -41,6 +41,9 @@ export function DoctorCard({ doctor }: Props) {
   const fee = Number(doctor.consultation_fee ?? doctor.fee ?? 0);
   const experience = Number(doctor.experience_years ?? doctor.experience ?? 0);
   const avatarUrl = doctor.avatar_url || doctor.photo_url || doctor.profile_photo || undefined;
+  // Resolve ID across all possible field names the backend may use
+  const resolvedId: string = doctor.id || (doctor as any).doctor_id || (doctor as any)._id || (doctor as any).user_id || '';
+  console.log('[DoctorCard] id fields — id:', doctor.id, 'doctor_id:', (doctor as any).doctor_id, '_id:', (doctor as any)._id, '→ using:', resolvedId);
 
   const handlePressIn = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
@@ -64,7 +67,7 @@ export function DoctorCard({ doctor }: Props) {
         <TouchableOpacity
           onPressIn={handlePressIn}
           onPressOut={handlePressOut}
-          onPress={() => router.push(`/(patient)/doctor/${doctor.id}` as any)}
+          onPress={() => router.push(`/(patient)/doctor-profile/${resolvedId}` as any)}
           activeOpacity={1}
           style={styles.pressable}
         >
@@ -114,7 +117,7 @@ export function DoctorCard({ doctor }: Props) {
             style={[styles.bookBtn, { backgroundColor: colors.primary }]}
             onPress={() => {
               Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-              router.push({ pathname: '/(patient)/book-appointment', params: { doctorId: doctor.id } } as any);
+              router.push(`/(patient)/booking-date/${resolvedId}` as any);
             }}
             activeOpacity={0.85}
           >

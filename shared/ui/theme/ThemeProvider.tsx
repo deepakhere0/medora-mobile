@@ -25,7 +25,7 @@ const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const systemScheme = useColorScheme();
-  const [themePref, setThemePrefState] = useState<ThemePref>('system');
+  const [themePref, setThemePrefState] = useState<ThemePref>('light');
   const [hydrated, setHydrated] = useState(false);
 
   // Load saved preference from storage on mount

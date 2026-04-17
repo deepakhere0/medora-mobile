@@ -13,7 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/shared/ui/theme/ThemeProvider';
 import { Typography } from '@/shared/ui/tokens/typography';
 
-const TAB_INNER_HEIGHT = 60;
+const TAB_INNER_HEIGHT = 65;
 
 type Route = {
   key: string;
@@ -72,7 +72,7 @@ function TabItem({
 
   const label = descriptor.options.title ?? route.name;
   const iconColor = focused ? activeColor : inactiveColor;
-  const iconNode = descriptor.options.tabBarIcon?.({ focused, color: iconColor, size: 24 });
+  const iconNode = descriptor.options.tabBarIcon?.({ focused, color: iconColor, size: focused ? 26 : 22 });
 
   const pillWidth = dotWidthAnim.interpolate({
     inputRange: [0, 1],
@@ -130,8 +130,14 @@ export function PremiumTabBar({
         {
           height: totalHeight,
           paddingBottom: insets.bottom,
-          borderTopColor: colors.borderLight,
+          borderTopColor: colors.border,
+          borderTopWidth: 0.5,
           backgroundColor: colors.surface,
+          shadowColor: '#000',
+          shadowOffset: { width: 0, height: -2 },
+          shadowOpacity: 0.05,
+          shadowRadius: 4,
+          elevation: 5,
         },
       ]}
     >
@@ -185,9 +191,7 @@ export function PremiumTabBar({
 
 const styles = StyleSheet.create({
   container: {
-    borderTopWidth: 1,
     position: 'relative',
-    overflow: 'hidden',
   },
   row: {
     flex: 1,
