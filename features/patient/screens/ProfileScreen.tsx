@@ -8,8 +8,10 @@ import {
   SafeAreaView,
   Alert,
   Switch,
+  Platform,
 } from 'react-native';
 import Constants from 'expo-constants';
+import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useTheme } from '@/shared/ui/theme/ThemeProvider';
@@ -100,14 +102,27 @@ export default function ProfileScreen() {
     }
   };
 
-  const handleLogout = () => {
-    Alert.alert('Sign Out', 'Are you sure you want to sign out?', [
+  const handleLogout = async () => {
+    if (Platform.OS === 'web') {
+      if (!window.confirm('Are you sure you want to log out?')) return;
+      await logout();
+      router.replace('/(auth)/role-select');
+      return;
+    }
+    Alert.alert('Log Out', 'Are you sure you want to log out?', [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Sign Out', style: 'destructive', onPress: logout },
+      {
+        text: 'Log Out',
+        style: 'destructive',
+        onPress: async () => {
+          await logout();
+          router.replace('/(auth)/role-select');
+        },
+      },
     ]);
   };
 
-  const displayName = profile?.full_name ?? user?.full_name ?? 'User';
+  const displayName = profile?.name ?? user?.name ?? 'User';
   const appVersion = Constants.expoConfig?.version ?? '1.0.0';
 
   const field = (key: keyof FormData, label: string, placeholder?: string) => (
@@ -178,7 +193,7 @@ export default function ProfileScreen() {
         {!isLoading && !isError && !isEditing && (
           <>
             <SectionCard title="Personal Information" colors={colors}>
-              <FieldRow icon="person-outline"    label="Full Name"     value={profile?.full_name}     colors={colors} />
+              <FieldRow icon="person-outline"    label="Full Name"     value={profile?.name}     colors={colors} />
               <FieldRow icon="mail-outline"       label="Email"         value={profile?.email}         colors={colors} />
               <FieldRow icon="call-outline"       label="Phone"         value={profile?.phone}         colors={colors} />
               <FieldRow icon="calendar-outline"   label="Date of Birth" value={profile?.date_of_birth} colors={colors} />
@@ -213,7 +228,7 @@ export default function ProfileScreen() {
           <>
             <SectionCard title="Edit Information" colors={colors}>
               <View style={styles.formGap}>
-                {field('full_name', 'Full Name')}
+                {field('name', 'Full Name')}
                 <Input label="Email" value={formData.email ?? ''} onChangeText={() => {}} disabled />
                 {field('phone', 'Phone')}
                 {field('date_of_birth', 'Date of Birth', 'YYYY-MM-DD')}
@@ -257,15 +272,15 @@ export default function ProfileScreen() {
           </SectionCard>
         )}
 
-        {/* Sign out */}
+        {/* Log out */}
         {!isEditing && (
           <TouchableOpacity
-            style={[styles.logoutBtn, { borderColor: colors.error }]}
+            style={[styles.logoutBtn, { backgroundColor: colors.errorLight, borderColor: colors.error }]}
             onPress={handleLogout}
-            activeOpacity={0.8}
+            activeOpacity={0.75}
           >
             <Ionicons name="log-out-outline" size={18} color={colors.error} />
-            <Text style={[Typography.button, { color: colors.error }]}>Sign Out</Text>
+            <Text style={[Typography.button, { color: colors.error }]}>Log Out</Text>
           </TouchableOpacity>
         )}
 

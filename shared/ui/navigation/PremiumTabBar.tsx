@@ -131,6 +131,7 @@ export function PremiumTabBar({
           height: totalHeight,
           paddingBottom: insets.bottom,
           borderTopColor: colors.borderLight,
+          backgroundColor: colors.surface,
         },
       ]}
     >

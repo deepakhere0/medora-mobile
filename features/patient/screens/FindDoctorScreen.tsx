@@ -65,6 +65,12 @@ export default function FindDoctorScreen() {
 
   const { data: doctors, isLoading, isError, refetch, isFetching } = useDoctors(apiSpecialty, apiSearch);
 
+  React.useEffect(() => {
+    if (doctors !== undefined) {
+      console.log('Doctors API response:', JSON.stringify(doctors, null, 2));
+    }
+  }, [doctors]);
+
   const renderItem = useCallback(({ item }: { item: DoctorListing }) => <DoctorCard doctor={item} />, []);
   const keyExtractor = useCallback((item: DoctorListing) => item.id, []);
   const onRefresh = useCallback(() => { refetch(); }, [refetch]);

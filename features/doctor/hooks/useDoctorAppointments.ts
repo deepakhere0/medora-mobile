@@ -17,7 +17,6 @@ export function useDoctorAppointments(status?: string, date?: string) {
   return useQuery({
     queryKey: doctorAppointmentKeys.filtered(status, date),
     queryFn: () => getAppointments(status, date),
-    select: (response) => response.data,
   });
 }
 
@@ -25,7 +24,6 @@ export function useDoctorAppointment(id: string) {
   return useQuery({
     queryKey: doctorAppointmentKeys.detail(id),
     queryFn: () => getAppointmentById(id),
-    select: (response) => response.data,
     enabled: !!id,
   });
 }

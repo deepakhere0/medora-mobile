@@ -34,6 +34,14 @@ export function DoctorCard({ doctor }: Props) {
   const { colors } = useTheme();
   const scaleAnim = useRef(new Animated.Value(1)).current;
 
+  const doctorName = doctor.full_name || doctor.name || 'Doctor';
+  const specialty = doctor.specialty || doctor.specialization || 'General';
+  const hospital = doctor.hospital || doctor.hospital_name || '';
+  const rating = Number(doctor.rating ?? doctor.avg_rating ?? 0);
+  const fee = Number(doctor.consultation_fee ?? doctor.fee ?? 0);
+  const experience = Number(doctor.experience_years ?? doctor.experience ?? 0);
+  const avatarUrl = doctor.avatar_url || doctor.photo_url || doctor.profile_photo || undefined;
+
   const handlePressIn = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     Animated.spring(scaleAnim, { toValue: 0.97, speed: 30, bounciness: 4, useNativeDriver: true }).start();
@@ -60,30 +68,36 @@ export function DoctorCard({ doctor }: Props) {
           activeOpacity={1}
           style={styles.pressable}
         >
-          <Avatar name={doctor.full_name} uri={doctor.avatar_url} size="lg" style={styles.avatar} />
+          <Avatar name={doctorName} uri={avatarUrl} size="lg" style={styles.avatar} />
 
           <View style={styles.content}>
             <Text style={[Typography.subtitle, { color: colors.text }]} numberOfLines={1}>
-              Dr. {doctor.full_name}
+              Dr. {doctorName}
             </Text>
             <Text style={[Typography.bodySmall, { color: colors.primary, fontFamily: 'Inter_600SemiBold' }]} numberOfLines={1}>
-              {doctor.specialty}
+              {specialty}
             </Text>
-            <View style={styles.hospitalRow}>
-              <Ionicons name="business-outline" size={12} color={colors.textTertiary} />
-              <Text style={[Typography.caption, { color: colors.textSecondary }]} numberOfLines={1}>
-                {doctor.hospital}
-              </Text>
-            </View>
-            <View style={styles.metaRow}>
-              <StarRow rating={doctor.rating} activeColor="#F59E0B" emptyColor={colors.borderLight} />
-              <Text style={[Typography.caption, { color: colors.textSecondary }]}>{doctor.rating.toFixed(1)}</Text>
-              <View style={styles.bullet} />
-              <View style={[styles.expBadge, { backgroundColor: colors.doctorLight }]}>
-                <Text style={[Typography.caption, { color: colors.doctor, fontFamily: 'Inter_600SemiBold' }]}>
-                  {doctor.experience_years}yr exp
+            {!!hospital && (
+              <View style={styles.hospitalRow}>
+                <Ionicons name="business-outline" size={12} color={colors.textTertiary} />
+                <Text style={[Typography.caption, { color: colors.textSecondary }]} numberOfLines={1}>
+                  {hospital}
                 </Text>
               </View>
+            )}
+            <View style={styles.metaRow}>
+              <StarRow rating={rating} activeColor="#F59E0B" emptyColor={colors.borderLight} />
+              <Text style={[Typography.caption, { color: colors.textSecondary }]}>{rating.toFixed(1)}</Text>
+              {experience > 0 && (
+                <>
+                  <View style={styles.bullet} />
+                  <View style={[styles.expBadge, { backgroundColor: colors.doctorLight }]}>
+                    <Text style={[Typography.caption, { color: colors.doctor, fontFamily: 'Inter_600SemiBold' }]}>
+                      {experience}yr exp
+                    </Text>
+                  </View>
+                </>
+              )}
             </View>
           </View>
         </TouchableOpacity>
@@ -92,7 +106,9 @@ export function DoctorCard({ doctor }: Props) {
         <View style={[styles.footer, { borderTopColor: colors.borderLight }]}>
           <View>
             <Text style={[Typography.caption, { color: colors.textTertiary }]}>Consultation</Text>
-            <Text style={[Typography.h3, { color: colors.secondary }]}>₹{doctor.consultation_fee}</Text>
+            <Text style={[Typography.h3, { color: colors.secondary }]}>
+              {fee > 0 ? `₹${fee}` : 'Free'}
+            </Text>
           </View>
           <TouchableOpacity
             style={[styles.bookBtn, { backgroundColor: colors.primary }]}

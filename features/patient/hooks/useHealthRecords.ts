@@ -10,6 +10,5 @@ export function useHealthRecords(type?: string) {
   return useQuery({
     queryKey: healthRecordKeys.filtered(type),
     queryFn: () => getHealthRecords(type),
-    select: (response) => response.data,
   });
 }

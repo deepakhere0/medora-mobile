@@ -12,7 +12,6 @@ export function useDoctorSchedule(startDate: string, endDate: string) {
   return useQuery({
     queryKey: scheduleKeys.range(startDate, endDate),
     queryFn: () => getSchedule(startDate, endDate),
-    select: (response) => response.data,
     enabled: !!startDate && !!endDate,
   });
 }

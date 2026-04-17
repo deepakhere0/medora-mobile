@@ -9,7 +9,6 @@ export function useDoctorStats() {
   return useQuery({
     queryKey: doctorStatsKeys.all,
     queryFn: getStats,
-    select: (response) => response.data,
     refetchInterval: 30_000,
   });
 }

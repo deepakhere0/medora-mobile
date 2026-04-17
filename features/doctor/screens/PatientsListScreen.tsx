@@ -51,11 +51,11 @@ export default function PatientsListScreen() {
 
   const filtered = useMemo(() => {
     if (!patients) return [];
-    if (!search.trim()) return [...patients].sort((a, b) => a.full_name.localeCompare(b.full_name));
+    if (!search.trim()) return [...patients].sort((a, b) => a.name.localeCompare(b.name));
     const q = search.toLowerCase();
     return patients
-      .filter((p) => p.full_name.toLowerCase().includes(q) || p.email.toLowerCase().includes(q))
-      .sort((a, b) => a.full_name.localeCompare(b.full_name));
+      .filter((p) => p.name.toLowerCase().includes(q) || p.email.toLowerCase().includes(q))
+      .sort((a, b) => a.name.localeCompare(b.name));
   }, [patients, search]);
 
   const renderItem = useCallback(({ item }: { item: PatientInfo }) => (

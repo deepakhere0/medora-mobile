@@ -63,7 +63,7 @@ export default function BookAppointmentScreen() {
       });
       Alert.alert(
         'Appointment Booked!',
-        `Your appointment with Dr. ${doctor.full_name} on ${toISODate(selectedDate)} at ${selectedSlot} is confirmed.`,
+        `Your appointment with Dr. ${doctor.name} on ${toISODate(selectedDate)} at ${selectedSlot} is confirmed.`,
         [{ text: 'View Appointments', onPress: () => router.replace('/(patient)/(tabs)/appointments' as any) }]
       );
     } catch (e: any) {
@@ -147,9 +147,9 @@ export default function BookAppointmentScreen() {
           elevation: colors.shadowMd.elevation,
         }]}>
           <View style={styles.doctorRow}>
-            <Avatar name={doctor.full_name} uri={doctor.avatar_url} size="lg" />
+            <Avatar name={doctor.name} uri={doctor.avatar_url} size="lg" />
             <View style={styles.doctorInfo}>
-              <Text style={[Typography.subtitle, { color: colors.text }]}>Dr. {doctor.full_name}</Text>
+              <Text style={[Typography.subtitle, { color: colors.text }]}>Dr. {doctor.name}</Text>
               <Text style={[Typography.bodySmall, { color: colors.primary, fontFamily: 'Inter_600SemiBold' }]}>
                 {doctor.specialty}
               </Text>

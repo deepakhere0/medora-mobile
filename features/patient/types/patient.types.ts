@@ -29,14 +29,25 @@ export type HealthRecord = {
 
 export type DoctorListing = {
   id: string;
-  full_name: string;
-  specialty: string;
+  name?: string;
+  full_name?: string;
+  specialty?: string;
+  specialization?: string;
   avatar_url?: string;
-  rating: number;
-  experience_years: number;
-  consultation_fee: number;
-  available_slots: string[];
-  hospital: string;
+  photo_url?: string;
+  profile_photo?: string;
+  rating?: number;
+  avg_rating?: number;
+  experience_years?: number;
+  experience?: number;
+  consultation_fee?: number;
+  fee?: number;
+  available_slots?: string[];
+  hospital?: string;
+  hospital_name?: string;
+  bio?: string;
+  is_verified?: boolean;
+  [key: string]: any;
 };
 
 export type BookAppointmentRequest = {
@@ -49,7 +60,7 @@ export type BookAppointmentRequest = {
 
 export type PatientProfile = {
   id: string;
-  full_name: string;
+  name: string;
   email: string;
   phone?: string;
   date_of_birth?: string;

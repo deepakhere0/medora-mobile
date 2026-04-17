@@ -93,7 +93,15 @@ export const useAuth = create<AuthState>((set) => ({
 
       await saveAccessToken(response.access_token);
 
-      const user: AppUser = { ...response.doctor, role: 'doctor' as const };
+      const d = response.doctor as any;
+      const user: AppUser = {
+        id: d.id ?? d.doctor_id ?? d.user_id,
+        name: d.name,
+        email: d.email,
+        phone: d.phone,
+        specialty: d.specialty ?? d.specialization,
+        role: 'doctor' as const,
+      };
       await saveUserData(JSON.stringify(user));
 
       console.log('[Auth] Doctor login success:', user.email, user.role);

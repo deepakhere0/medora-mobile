@@ -18,7 +18,6 @@ export function useAppointments(status?: string) {
   return useQuery({
     queryKey: appointmentKeys.filtered(status),
     queryFn: () => getAppointments(status),
-    select: (response) => response.data,
   });
 }
 
@@ -26,7 +25,6 @@ export function useAppointment(id: string) {
   return useQuery({
     queryKey: appointmentKeys.detail(id),
     queryFn: () => getAppointmentById(id),
-    select: (response) => response.data,
     enabled: !!id,
   });
 }

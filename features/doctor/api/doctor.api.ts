@@ -1,5 +1,4 @@
 import { apiClient } from '@/shared/api/client';
-import type { ApiResponse } from '@/shared/types/common.types';
 import type {
   DoctorAppointment,
   DoctorProfile,
@@ -9,97 +8,84 @@ import type {
   UpdateAppointmentStatusRequest,
 } from '@/features/doctor/types/doctor.types';
 
-export async function getAppointments(
-  status?: string,
-  date?: string
-): Promise<ApiResponse<DoctorAppointment[]>> {
+function extractArray<T>(response: any, key?: string): T[] {
+  if (Array.isArray(response)) return response;
+  if (key && Array.isArray(response?.[key])) return response[key];
+  if (Array.isArray(response?.data)) return response.data;
+  return [];
+}
+
+function extractItem<T>(response: any): T {
+  if (response?.data !== undefined) return response.data;
+  return response;
+}
+
+// GET /doctor/appointments
+export async function getAppointments(status?: string, date?: string): Promise<DoctorAppointment[]> {
   const params: Record<string, string> = {};
   if (status) params.status = status;
   if (date) params.date = date;
-  const { data } = await apiClient.get<ApiResponse<DoctorAppointment[]>>(
-    '/doctor/appointments',
-    { params: Object.keys(params).length ? params : undefined }
-  );
-  return data;
+  const { data } = await apiClient.get('/doctor/appointments', {
+    params: Object.keys(params).length ? params : undefined,
+  });
+  return extractArray<DoctorAppointment>(data, 'appointments');
 }
 
-export async function getAppointmentById(
-  id: string
-): Promise<ApiResponse<DoctorAppointment>> {
-  const { data } = await apiClient.get<ApiResponse<DoctorAppointment>>(
-    `/doctor/appointments/${id}`
-  );
-  return data;
+// GET /doctor/appointments/:id  (not in dashboard router but keeping for detail screen)
+export async function getAppointmentById(id: string): Promise<DoctorAppointment> {
+  const { data } = await apiClient.get(`/doctor/appointments/${id}`);
+  return extractItem<DoctorAppointment>(data);
 }
 
+// PATCH /doctor/appointments/:id/status
 export async function updateAppointmentStatus(
   id: string,
   payload: UpdateAppointmentStatusRequest
-): Promise<ApiResponse<DoctorAppointment>> {
-  const { data } = await apiClient.patch<ApiResponse<DoctorAppointment>>(
-    `/doctor/appointments/${id}/status`,
-    payload
-  );
-  return data;
+): Promise<DoctorAppointment> {
+  const { data } = await apiClient.patch(`/doctor/appointments/${id}/status`, payload);
+  return extractItem<DoctorAppointment>(data);
 }
 
-export async function getPatients(): Promise<ApiResponse<PatientInfo[]>> {
-  const { data } = await apiClient.get<ApiResponse<PatientInfo[]>>(
-    '/doctor/patients'
-  );
-  return data;
+// GET /doctor/patients
+export async function getPatients(): Promise<PatientInfo[]> {
+  const { data } = await apiClient.get('/doctor/patients');
+  return extractArray<PatientInfo>(data, 'patients');
 }
 
-export async function getPatientById(
-  id: string
-): Promise<ApiResponse<PatientInfo>> {
-  const { data } = await apiClient.get<ApiResponse<PatientInfo>>(
-    `/doctor/patients/${id}`
-  );
-  return data;
+// GET /doctor/patients/:id  (not in dashboard router but keeping for detail screen)
+export async function getPatientById(id: string): Promise<PatientInfo> {
+  const { data } = await apiClient.get(`/doctor/patients/${id}`);
+  return extractItem<PatientInfo>(data);
 }
 
-export async function getSchedule(
-  startDate: string,
-  endDate: string
-): Promise<ApiResponse<ScheduleSlot[]>> {
-  const { data } = await apiClient.get<ApiResponse<ScheduleSlot[]>>(
-    '/doctor/schedule',
-    { params: { start_date: startDate, end_date: endDate } }
-  );
-  return data;
+// GET /doctor/schedule
+export async function getSchedule(startDate: string, endDate: string): Promise<ScheduleSlot[]> {
+  const { data } = await apiClient.get('/doctor/schedule', {
+    params: { start_date: startDate, end_date: endDate },
+  });
+  return extractArray<ScheduleSlot>(data, 'slots');
 }
 
-export async function updateSchedule(
-  slots: Partial<ScheduleSlot>[]
-): Promise<ApiResponse<ScheduleSlot[]>> {
-  const { data } = await apiClient.put<ApiResponse<ScheduleSlot[]>>(
-    '/doctor/schedule',
-    { slots }
-  );
-  return data;
+// PUT /doctor/schedule
+export async function updateSchedule(slots: Partial<ScheduleSlot>[]): Promise<ScheduleSlot[]> {
+  const { data } = await apiClient.put('/doctor/schedule', { slots });
+  return extractArray<ScheduleSlot>(data, 'slots');
 }
 
-export async function getStats(): Promise<ApiResponse<DoctorStats>> {
-  const { data } = await apiClient.get<ApiResponse<DoctorStats>>(
-    '/doctor/stats'
-  );
-  return data;
+// GET /doctor/dashboard  (stats live here)
+export async function getStats(): Promise<DoctorStats> {
+  const { data } = await apiClient.get('/doctor/dashboard');
+  return extractItem<DoctorStats>(data);
 }
 
-export async function getProfile(): Promise<ApiResponse<DoctorProfile>> {
-  const { data } = await apiClient.get<ApiResponse<DoctorProfile>>(
-    '/doctor/profile'
-  );
-  return data;
+// GET /doctor/me
+export async function getProfile(): Promise<DoctorProfile> {
+  const { data } = await apiClient.get('/doctor/me');
+  return extractItem<DoctorProfile>(data);
 }
 
-export async function updateProfile(
-  payload: Partial<DoctorProfile>
-): Promise<ApiResponse<DoctorProfile>> {
-  const { data } = await apiClient.patch<ApiResponse<DoctorProfile>>(
-    '/doctor/profile',
-    payload
-  );
-  return data;
+// PUT /doctor/profile
+export async function updateProfile(payload: Partial<DoctorProfile>): Promise<DoctorProfile> {
+  const { data } = await apiClient.put('/doctor/profile', payload);
+  return extractItem<DoctorProfile>(data);
 }

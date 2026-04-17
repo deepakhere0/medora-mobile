@@ -8,8 +8,10 @@ import {
   SafeAreaView,
   Alert,
   Switch,
+  Platform,
 } from 'react-native';
 import Constants from 'expo-constants';
+import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useTheme } from '@/shared/ui/theme/ThemeProvider';
@@ -102,10 +104,23 @@ export default function DoctorProfileScreen() {
     }
   };
 
-  const handleLogout = () => {
-    Alert.alert('Sign Out', 'Are you sure you want to sign out?', [
+  const handleLogout = async () => {
+    if (Platform.OS === 'web') {
+      if (!window.confirm('Are you sure you want to log out?')) return;
+      await logout();
+      router.replace('/(auth)/role-select');
+      return;
+    }
+    Alert.alert('Log Out', 'Are you sure you want to log out?', [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Sign Out', style: 'destructive', onPress: logout },
+      {
+        text: 'Log Out',
+        style: 'destructive',
+        onPress: async () => {
+          await logout();
+          router.replace('/(auth)/role-select');
+        },
+      },
     ]);
   };
 
@@ -122,7 +137,7 @@ export default function DoctorProfileScreen() {
     />
   );
 
-  const displayName = profile?.full_name ?? user?.full_name ?? 'Doctor';
+  const displayName = profile?.name ?? user?.name ?? 'Doctor';
   const appVersion = Constants.expoConfig?.version ?? '1.0.0';
 
   return (
@@ -328,12 +343,12 @@ export default function DoctorProfileScreen() {
         {/* Logout */}
         {!isEditing && (
           <TouchableOpacity
-            style={[styles.logoutBtn, { borderColor: colors.error }]}
+            style={[styles.logoutBtn, { backgroundColor: colors.errorLight, borderColor: colors.error }]}
             onPress={handleLogout}
-            activeOpacity={0.8}
+            activeOpacity={0.75}
           >
             <Ionicons name="log-out-outline" size={18} color={colors.error} />
-            <Text style={[Typography.button, { color: colors.error }]}>Sign Out</Text>
+            <Text style={[Typography.button, { color: colors.error }]}>Log Out</Text>
           </TouchableOpacity>
         )}
 

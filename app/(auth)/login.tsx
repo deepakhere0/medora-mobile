@@ -69,7 +69,8 @@ export default function Login() {
         router.replace('/(patient)/(tabs)/home');
       }
     } catch (err: any) {
-      const message = err?.message ?? 'Login failed. Please try again.';
+      const raw = err?.message ?? err?.detail ?? err;
+      const message = typeof raw === 'string' ? raw : JSON.stringify(raw) || 'Login failed. Please try again.';
       setApiError(message);
       Alert.alert('Login Failed', message);
     }

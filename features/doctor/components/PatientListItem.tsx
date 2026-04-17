@@ -44,11 +44,11 @@ export function PatientListItem({ patient }: Props) {
         }]}
         accessibilityRole="button"
       >
-        <Avatar name={patient.full_name} uri={patient.avatar_url} size="md" style={styles.avatar} />
+        <Avatar name={patient.name} uri={patient.avatar_url} size="md" style={styles.avatar} />
 
         <View style={styles.info}>
           <Text style={[Typography.subtitle, { color: colors.text }]} numberOfLines={1}>
-            {patient.full_name}
+            {patient.name}
           </Text>
           <View style={styles.metaRow}>
             <Ionicons name="time-outline" size={12} color={colors.textTertiary} />

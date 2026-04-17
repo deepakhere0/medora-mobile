@@ -254,7 +254,7 @@ export default function PatientDetailScreen() {
 
   const handleCall = () => {
     if (!patient?.phone) return;
-    Alert.alert('Call Patient', `Call ${patient.full_name}?`, [
+    Alert.alert('Call Patient', `Call ${patient.name}?`, [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Call',
@@ -321,13 +321,13 @@ export default function PatientDetailScreen() {
             <View style={styles.hero}>
               <View style={styles.avatarWrap}>
                 <Avatar
-                  name={patient!.full_name}
+                  name={patient!.name}
                   uri={patient!.avatar_url}
                   size="xl"
                 />
               </View>
 
-              <Text style={[Typography.h2, { color: colors.text }]}>{patient!.full_name}</Text>
+              <Text style={[Typography.h2, { color: colors.text }]}>{patient!.name}</Text>
               <Text style={[Typography.bodySmall, { color: colors.textSecondary }]}>
                 {patient!.email}
               </Text>

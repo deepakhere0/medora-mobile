@@ -126,7 +126,7 @@ export default function HomeScreen() {
       >
         {/* Header */}
         <FadeIn style={styles.headerPad}>
-          <HomeHeader name={user?.full_name ?? 'there'} avatarUrl={user?.avatar_url} />
+          <HomeHeader name={user?.name ?? 'there'} avatarUrl={undefined} />
         </FadeIn>
 
         {/* Next Appointment Banner */}

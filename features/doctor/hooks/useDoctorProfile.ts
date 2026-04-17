@@ -10,7 +10,6 @@ export function useDoctorProfile() {
   return useQuery({
     queryKey: doctorProfileKeys.all,
     queryFn: getProfile,
-    select: (response) => response.data,
   });
 }
 

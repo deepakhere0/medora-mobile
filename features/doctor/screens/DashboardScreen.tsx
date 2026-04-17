@@ -49,7 +49,7 @@ const skelStyles = StyleSheet.create({
 export default function DashboardScreen() {
   const { colors } = useTheme();
   const user = useAuth((s) => s.user);
-  const firstName = user?.full_name?.split(' ')[0] ?? 'Doctor';
+  const firstName = user?.name?.split(' ')[0] ?? 'Doctor';
 
   const { data: stats, isLoading: statsLoading, refetch: refetchStats } = useDoctorStats();
   const {
@@ -116,12 +116,12 @@ export default function DashboardScreen() {
                   trend={stats?.today_appointments ? 'up' : 'neutral'}
                 />
                 <StatCard
-                  title="Pending Review"
-                  value={stats?.pending_appointments ?? 0}
-                  icon="alert-circle-outline"
+                  title="Online Consults"
+                  value={stats?.today_online_consults ?? 0}
+                  icon="videocam-outline"
                   color="#F59E0B"
                   bgColor="#FEF3C7"
-                  trend={stats?.pending_appointments ? 'up' : 'neutral'}
+                  trend="neutral"
                 />
               </>
             )}
@@ -135,16 +135,16 @@ export default function DashboardScreen() {
             ) : (
               <>
                 <StatCard
-                  title="Total Patients"
-                  value={stats?.total_patients ?? 0}
-                  icon="people-outline"
+                  title="Rating"
+                  value={stats?.rating ? Number(stats.rating).toFixed(1) : '—'}
+                  icon="star-outline"
                   color={colors.success}
                   bgColor={colors.successLight}
                 />
                 <StatCard
-                  title="Done This Week"
-                  value={stats?.completed_this_week ?? 0}
-                  icon="trending-up-outline"
+                  title="Reviews"
+                  value={stats?.total_reviews ?? 0}
+                  icon="chatbubble-outline"
                   color={colors.doctor}
                   bgColor={colors.doctorLight}
                 />

@@ -22,7 +22,7 @@ export const authApi = {
 
   doctorLogin: async (credentials: LoginRequest): Promise<DoctorLoginResponse> => {
     const response = await apiClient.post<DoctorLoginResponse>('/doctor/login', {
-      identifier: credentials.email,
+      email: credentials.email,
       password: credentials.password,
     });
     return response.data;

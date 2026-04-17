@@ -10,7 +10,6 @@ export function usePatients() {
   return useQuery({
     queryKey: patientKeys.all,
     queryFn: getPatients,
-    select: (response) => response.data,
   });
 }
 
@@ -18,7 +17,6 @@ export function usePatient(id: string) {
   return useQuery({
     queryKey: patientKeys.detail(id),
     queryFn: () => getPatientById(id),
-    select: (response) => response.data,
     enabled: !!id,
   });
 }

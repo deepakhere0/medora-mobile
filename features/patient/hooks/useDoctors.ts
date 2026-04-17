@@ -12,7 +12,6 @@ export function useDoctors(specialty?: string, search?: string) {
   return useQuery({
     queryKey: doctorKeys.filtered(specialty, search),
     queryFn: () => getDoctors(specialty, search),
-    select: (response) => response.data,
   });
 }
 
@@ -20,7 +19,6 @@ export function useDoctor(id: string) {
   return useQuery({
     queryKey: doctorKeys.detail(id),
     queryFn: () => getDoctorById(id),
-    select: (response) => response.data,
     enabled: !!id,
   });
 }
