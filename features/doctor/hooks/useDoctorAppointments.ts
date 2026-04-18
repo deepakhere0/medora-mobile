@@ -1,16 +1,13 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   getAppointments,
-  getAppointmentById,
   updateAppointmentStatus,
 } from '@/features/doctor/api/doctor.api';
-import type { UpdateAppointmentStatusRequest } from '@/features/doctor/types/doctor.types';
 
 export const doctorAppointmentKeys = {
   all: ['doctor', 'appointments'] as const,
   filtered: (status?: string, date?: string) =>
     ['doctor', 'appointments', status, date] as const,
-  detail: (id: string) => ['doctor', 'appointment', id] as const,
 };
 
 export function useDoctorAppointments(status?: string, date?: string) {
@@ -20,33 +17,16 @@ export function useDoctorAppointments(status?: string, date?: string) {
   });
 }
 
-export function useDoctorAppointment(id: string) {
-  return useQuery({
-    queryKey: doctorAppointmentKeys.detail(id),
-    queryFn: () => getAppointmentById(id),
-    enabled: !!id,
-  });
-}
-
 export function useUpdateAppointmentStatus() {
   const queryClient = useQueryClient();
-
   return useMutation({
-    mutationFn: ({
-      id,
-      payload,
-    }: {
-      id: string;
-      payload: UpdateAppointmentStatusRequest;
-    }) => updateAppointmentStatus(id, payload),
-    onSuccess: (response, { id }) => {
-      // Invalidate the list so all filtered views refresh
+    mutationFn: ({ appointmentId, status }: { appointmentId: string; status: string }) =>
+      updateAppointmentStatus(appointmentId, status),
+    onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: doctorAppointmentKeys.all });
-      // Also update the detail cache immediately with the returned data
-      queryClient.setQueryData(
-        doctorAppointmentKeys.detail(id),
-        response
-      );
+    },
+    onError: (error: any) => {
+      console.error('[Doctor] Status update error:', error?.response?.data ?? error?.message);
     },
   });
 }

@@ -28,21 +28,18 @@ export async function getAppointments(status?: string, date?: string): Promise<D
   const { data } = await apiClient.get('/doctor/appointments', {
     params: Object.keys(params).length ? params : undefined,
   });
+  console.log('[Doctor Dashboard] Appointments raw:', JSON.stringify(data));
   return extractArray<DoctorAppointment>(data, 'appointments');
 }
 
-// GET /doctor/appointments/:id  (not in dashboard router but keeping for detail screen)
-export async function getAppointmentById(id: string): Promise<DoctorAppointment> {
-  const { data } = await apiClient.get(`/doctor/appointments/${id}`);
-  return extractItem<DoctorAppointment>(data);
-}
-
-// PATCH /doctor/appointments/:id/status
+// PATCH /appointments/:id/status
 export async function updateAppointmentStatus(
-  id: string,
-  payload: UpdateAppointmentStatusRequest
+  appointmentId: string,
+  status: string
 ): Promise<DoctorAppointment> {
-  const { data } = await apiClient.patch(`/doctor/appointments/${id}/status`, payload);
+  console.log('[Doctor] Updating appointment', appointmentId, '→', status);
+  const { data } = await apiClient.patch(`/appointments/${appointmentId}/status`, { status });
+  console.log('[Doctor] Status update response:', JSON.stringify(data));
   return extractItem<DoctorAppointment>(data);
 }
 
@@ -75,10 +72,11 @@ export async function updateSchedule(slots: Partial<ScheduleSlot>[]): Promise<Sc
 // GET /doctor/dashboard  (stats live here)
 export async function getStats(): Promise<DoctorStats> {
   const { data } = await apiClient.get('/doctor/dashboard');
+  console.log('[Doctor Dashboard] Stats raw:', JSON.stringify(data));
   return extractItem<DoctorStats>(data);
 }
 
-// GET /doctor/me
+// GET /doctor/profile
 export async function getProfile(): Promise<DoctorProfile> {
   const { data } = await apiClient.get('/doctor/me');
   return extractItem<DoctorProfile>(data);

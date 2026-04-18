@@ -13,7 +13,6 @@ export type {
 // API
 export {
   getAppointments,
-  getAppointmentById,
   updateAppointmentStatus,
   getPatients,
   getPatientById,
@@ -27,7 +26,6 @@ export {
 // Hooks — Appointments
 export {
   useDoctorAppointments,
-  useDoctorAppointment,
   useUpdateAppointmentStatus,
   doctorAppointmentKeys,
 } from './hooks/useDoctorAppointments';
