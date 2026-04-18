@@ -1,332 +1,340 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import {
-  View,
-  Text,
-  StyleSheet,
-  FlatList,
-  Pressable,
-  SafeAreaView,
-  RefreshControl,
-  ActivityIndicator,
+  View, Text, StyleSheet, FlatList, Pressable, SafeAreaView,
+  RefreshControl, Alert
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { useTheme } from '@/shared/ui/theme/ThemeProvider';
-import { useAppointments } from '@/features/patient/hooks/useAppointments';
-import type { Appointment, AppointmentStatus } from '@/features/patient/types/patient.types';
+import { useAppointments } from '../hooks/useAppointments';
+import { apiClient } from '@/shared/api/client';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 
-type FilterTab = 'upcoming' | 'completed' | 'cancelled';
+const BLUE = '#246BFD';
+const BLUE_LIGHT = '#EBF3FF';
+const BG = '#FFFFFF';
+const TEXT_PRIMARY = '#1A1A2E';
+const TEXT_SECONDARY = '#6B7280';
+const TEXT_TERTIARY = '#9CA3AF';
+const GREEN = '#10B981';
+const RED = '#EF4444';
+const ORANGE = '#F59E0B';
 
-const TABS: { key: FilterTab; label: string }[] = [
-  { key: 'upcoming',  label: 'Upcoming'  },
-  { key: 'completed', label: 'Completed' },
-  { key: 'cancelled', label: 'Cancelled' },
-];
-
-function filterAppointments(list: Appointment[], tab: FilterTab): Appointment[] {
-  const today = new Date().toISOString().split('T')[0];
-  switch (tab) {
-    case 'upcoming':
-      return list
-        .filter((a) => (a.status === 'confirmed' || a.status === 'pending') && a.date >= today)
-        .sort((a, b) => a.date.localeCompare(b.date));
-    case 'completed':
-      return list.filter((a) => a.status === 'completed').sort((a, b) => b.date.localeCompare(a.date));
-    case 'cancelled':
-      return list.filter((a) => a.status === 'cancelled').sort((a, b) => b.date.localeCompare(a.date));
-  }
-}
-
-const STATUS_COLOR: Record<AppointmentStatus, string> = {
-  confirmed: '#0066FF',
-  pending:   '#FFB020',
-  completed: '#00C48C',
-  cancelled: '#FF4D4F',
-};
-
-const STATUS_BG: Record<AppointmentStatus, string> = {
-  confirmed: 'rgba(0,102,255,0.1)',
-  pending:   'rgba(255,176,32,0.1)',
-  completed: 'rgba(0,196,140,0.1)',
-  cancelled: 'rgba(255,77,79,0.1)',
-};
-
-const EMPTY_CONFIG: Record<FilterTab, { title: string; subtitle: string; showBook: boolean }> = {
-  upcoming:  { title: 'No upcoming appointments', subtitle: 'Book an appointment with a doctor to get started.', showBook: true  },
-  completed: { title: 'No completed appointments', subtitle: "You haven't completed any appointments yet.",      showBook: false },
-  cancelled: { title: 'No cancelled appointments', subtitle: 'No cancellations on record.',                     showBook: false },
-};
+type TabType = 'upcoming' | 'completed' | 'cancelled';
 
 export default function AppointmentsScreen() {
-  const { colors } = useTheme();
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState<FilterTab>('upcoming');
+  const [activeTab, setActiveTab] = useState<TabType>('upcoming');
+  const { data: appointments, isLoading, refetch } = useAppointments();
+  const queryClient = useQueryClient();
 
-  const { data: appointments, isLoading, isError, refetch, isFetching } = useAppointments();
+  const appointmentsList = Array.isArray(appointments)
+    ? appointments
+    : (appointments?.appointments || appointments?.data || []);
 
-  const allList: Appointment[] = Array.isArray(appointments) ? appointments : [];
+  const cancelMutation = useMutation({
+    mutationFn: async (id: string) => {
+      const response = await apiClient.patch(`/patient/appointments/${id}/cancel`);
+      return response.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['patient'] });
+      Alert.alert('Success', 'Appointment cancelled successfully');
+    },
+    onError: (err: any) => {
+      Alert.alert('Error', err.response?.data?.detail || 'Failed to cancel');
+    },
+  });
 
-  const filtered = useMemo(() => filterAppointments(allList, activeTab), [allList, activeTab]);
+  const filteredAppointments = appointmentsList.filter((apt: any) => {
+    const status = (apt.status || '').toLowerCase();
+    if (activeTab === 'upcoming') return status === 'pending' || status === 'confirmed' || status === 'upcoming';
+    if (activeTab === 'completed') return status === 'completed';
+    if (activeTab === 'cancelled') return status === 'cancelled';
+    return true;
+  });
 
-  const counts = useMemo(() => ({
-    upcoming:  filterAppointments(allList, 'upcoming').length,
-    completed: filterAppointments(allList, 'completed').length,
-    cancelled: filterAppointments(allList, 'cancelled').length,
-  }), [allList]);
+  const handleCancel = (id: string) => {
+    Alert.alert('Cancel Appointment', 'Are you sure you want to cancel this appointment?', [
+      { text: 'No', style: 'cancel' },
+      { text: 'Yes, Cancel', style: 'destructive', onPress: () => cancelMutation.mutate(id) },
+    ]);
+  };
 
-  const renderCard = useCallback(({ item }: { item: Appointment }) => {
-    const color = STATUS_COLOR[item.status];
-    const bg    = STATUS_BG[item.status];
+  const tabs: { key: TabType; label: string }[] = [
+    { key: 'upcoming', label: 'Upcoming' },
+    { key: 'completed', label: 'Completed' },
+    { key: 'cancelled', label: 'Cancelled' },
+  ];
+
+  const getTypeIcon = (type: string) => {
+    if (type?.includes('video')) return { name: 'videocam', color: BLUE };
+    if (type?.includes('message') || type?.includes('chat')) return { name: 'chatbubble-ellipses', color: BLUE };
+    return { name: 'call', color: BLUE };
+  };
+
+  const getStatusStyle = (status: string) => {
+    const s = status?.toLowerCase();
+    if (s === 'completed') return { color: GREEN, bg: '#E8FFF3', border: GREEN, label: 'Completed' };
+    if (s === 'cancelled') return { color: RED, bg: '#FFF1F0', border: RED, label: 'Cancelled' };
+    if (s === 'confirmed') return { color: BLUE, bg: BLUE_LIGHT, border: BLUE, label: 'Upcoming' };
+    return { color: ORANGE, bg: '#FFF8EB', border: ORANGE, label: 'Upcoming' };
+  };
+
+  const renderAppointment = ({ item }: { item: any }) => {
+    const id = item.id || item.appointment_id || item.booking_id || '';
+    const doctorName = item.doctor_name || item.guest_name || 'Doctor';
+    const date = item.appointment_date || item.date || '';
+    const time = item.start_time || item.time || item.time_slot || '';
+    const status = (typeof item.status === 'object' ? item.status?.label : item.status) || 'pending';
+    const type = item.appointment_type || item.type || 'in_person';
+    const statusStyle = getStatusStyle(status);
+    const typeIcon = getTypeIcon(type);
+
     return (
-      <Pressable
-        style={({ pressed }) => [
-          styles.appointmentCard,
-          { backgroundColor: colors.surface, borderColor: colors.border, opacity: pressed ? 0.8 : 1 },
-        ]}
-        onPress={() => router.push(`/(patient)/appointment/${item.id}` as any)}
-      >
-        <View style={[styles.cardAvatar, { backgroundColor: bg }]}>
-          <Ionicons name="person" size={20} color={color} />
-        </View>
-
-        <View style={styles.cardInfo}>
-          <Text style={[styles.cardDoctor, { color: colors.text }]} numberOfLines={1}>
-            Dr. {item.doctor_name}
-          </Text>
-          <Text style={[styles.cardSpecialty, { color: colors.textSecondary }]} numberOfLines={1}>
-            {item.doctor_specialty}
-          </Text>
-          <View style={styles.cardMeta}>
-            <Ionicons name="calendar-outline" size={12} color={colors.textTertiary} />
-            <Text style={[styles.cardMetaText, { color: colors.textSecondary }]}>
-              {item.date} · {item.time_slot}
-            </Text>
+      <View style={styles.card}>
+        <View style={styles.cardTop}>
+          <View style={styles.cardAvatarWrap}>
+            <View style={styles.cardAvatar}>
+              <Ionicons name="person" size={28} color={BLUE} />
+            </View>
           </View>
-        </View>
-
-        <View style={[styles.statusBadge, { backgroundColor: bg }]}>
-          <Text style={[styles.statusText, { color }]}>
-            {item.status.charAt(0).toUpperCase() + item.status.slice(1)}
-          </Text>
-        </View>
-      </Pressable>
-    );
-  }, [colors, router]);
-
-  const ec = EMPTY_CONFIG[activeTab];
-
-  const ListHeader = (
-    <View>
-      {/* Title row */}
-      <View style={styles.titleRow}>
-        <Text style={[styles.screenTitle, { color: colors.text }]}>Appointments</Text>
-      </View>
-
-      {/* Filter Tabs */}
-      <View style={[styles.tabRow, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-        {TABS.map((tab) => {
-          const isActive = activeTab === tab.key;
-          return (
-            <Pressable
-              key={tab.key}
-              style={[
-                styles.tab,
-                isActive
-                  ? { backgroundColor: colors.primary }
-                  : { backgroundColor: 'transparent', borderWidth: 1, borderColor: colors.border },
-              ]}
-              onPress={() => setActiveTab(tab.key)}
-            >
-              <Text style={[
-                styles.tabLabel,
-                { color: isActive ? '#FFF' : colors.textSecondary },
-                isActive && { fontWeight: '600' },
-              ]}>
-                {tab.label}
+          <View style={styles.cardInfo}>
+            <Text style={styles.cardDoctorName}>{doctorName}</Text>
+            <View style={styles.cardTypeRow}>
+              <Text style={styles.cardTypeText}>
+                {type === 'video_call' ? 'Video Call' : type === 'messaging' ? 'Messaging' : 'Voice Call'}
               </Text>
-              {counts[tab.key] > 0 && (
-                <View style={[
-                  styles.tabBadge,
-                  { backgroundColor: isActive ? 'rgba(255,255,255,0.25)' : colors.backgroundSecondary },
-                ]}>
-                  <Text style={[styles.tabBadgeText, { color: isActive ? '#FFF' : colors.textSecondary }]}>
-                    {counts[tab.key]}
-                  </Text>
-                </View>
-              )}
-            </Pressable>
-          );
-        })}
-      </View>
-
-      {/* Loading indicator */}
-      {isLoading && (
-        <ActivityIndicator size="small" color={colors.primary} style={{ marginVertical: 24 }} />
-      )}
-
-      {/* Error */}
-      {isError && !isLoading && (
-        <View style={[styles.errorBox, { backgroundColor: 'rgba(255,77,79,0.08)', borderColor: '#FF4D4F' }]}>
-          <Ionicons name="alert-circle-outline" size={18} color="#FF4D4F" />
-          <Text style={[styles.errorText, { color: '#FF4D4F' }]}>Couldn't load appointments.</Text>
-          <Pressable onPress={() => refetch()}>
-            <Text style={[styles.retryText, { color: '#FF4D4F' }]}>Retry</Text>
+              <Text style={styles.cardTypeDot}> - </Text>
+              <View style={[styles.statusPill, { borderColor: statusStyle.border }]}>
+                <Text style={[styles.statusPillText, { color: statusStyle.color }]}>{statusStyle.label}</Text>
+              </View>
+            </View>
+            <Text style={styles.cardDateTime}>{date}  |  {time}</Text>
+          </View>
+          <Pressable style={[styles.typeIconCircle, { backgroundColor: BLUE_LIGHT }]}>
+            <Ionicons name={typeIcon.name as any} size={20} color={typeIcon.color} />
           </Pressable>
         </View>
-      )}
+
+        {activeTab === 'upcoming' && (
+          <View style={styles.cardActions}>
+            <Pressable
+              style={[styles.actionBtn, styles.actionBtnOutline]}
+              onPress={() => handleCancel(id)}
+            >
+              <Text style={[styles.actionBtnText, { color: BLUE }]}>Cancel Appointment</Text>
+            </Pressable>
+            <Pressable
+              style={[styles.actionBtn, styles.actionBtnFilled]}
+              onPress={() => router.push({ pathname: '/(patient)/reschedule', params: { appointmentId: id } })}
+            >
+              <Text style={[styles.actionBtnText, { color: '#fff' }]}>Reschedule</Text>
+            </Pressable>
+          </View>
+        )}
+
+        {activeTab === 'completed' && (
+          <View style={styles.cardActions}>
+            <Pressable
+              style={[styles.actionBtn, styles.actionBtnOutline]}
+              onPress={() => router.push('/(patient)/find-doctor')}
+            >
+              <Text style={[styles.actionBtnText, { color: BLUE }]}>Book Again</Text>
+            </Pressable>
+            <Pressable
+              style={[styles.actionBtn, styles.actionBtnFilled]}
+              onPress={() => {}}
+            >
+              <Text style={[styles.actionBtnText, { color: '#fff' }]}>Leave a Review</Text>
+            </Pressable>
+          </View>
+        )}
+      </View>
+    );
+  };
+
+  const renderEmpty = () => (
+    <View style={styles.emptyState}>
+      <View style={styles.emptyIllustration}>
+        <View style={[styles.emptyClipboard, { backgroundColor: '#E8EDF3' }]}>
+          <View style={[styles.emptyClipboardTop, { backgroundColor: BLUE }]} />
+          <View style={styles.emptyLines}>
+            <View style={[styles.emptyLine, { width: '80%', backgroundColor: '#D1D5DB' }]} />
+            <View style={[styles.emptyLine, { width: '60%', backgroundColor: '#D1D5DB' }]} />
+            <View style={[styles.emptyLine, { width: '70%', backgroundColor: '#D1D5DB' }]} />
+          </View>
+        </View>
+        <View style={[styles.emptyClipboard2, { backgroundColor: '#F3F4F6' }]}>
+          <View style={[styles.emptyClipboardTop, { backgroundColor: BLUE }]} />
+        </View>
+      </View>
+      <Text style={styles.emptyTitle}>You don't have an appointment yet</Text>
+      <Text style={styles.emptySubtitle}>
+        You don't have a doctor's appointment scheduled at the moment.
+      </Text>
     </View>
   );
 
-  const ListEmpty = !isLoading && !isError ? (
-    <View style={[styles.emptyCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-      <Ionicons name="calendar-outline" size={52} color={colors.textTertiary} />
-      <Text style={[styles.emptyTitle, { color: colors.text }]}>{ec.title}</Text>
-      <Text style={[styles.emptySubtitle, { color: colors.textSecondary }]}>{ec.subtitle}</Text>
-      {ec.showBook && (
-        <Pressable
-          style={[styles.bookButton, { backgroundColor: colors.primary }]}
-          onPress={() => router.push('/(patient)/find-doctor' as any)}
-        >
-          <Text style={styles.bookButtonText}>Book Now</Text>
-        </Pressable>
-      )}
-    </View>
-  ) : null;
-
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
+    <View style={styles.container}>
+      <View style={styles.header}>
+        <View style={styles.headerLeft}>
+          <View style={[styles.headerLogo, { backgroundColor: BLUE_LIGHT }]}>
+            <Ionicons name="medical" size={18} color={BLUE} />
+          </View>
+          <Text style={styles.headerTitle}>My Appointment</Text>
+        </View>
+        <View style={styles.headerRight}>
+          <Pressable style={styles.headerIconBtn}>
+            <Ionicons name="search-outline" size={22} color={TEXT_PRIMARY} />
+          </Pressable>
+          <Pressable style={styles.headerIconBtn}>
+            <Ionicons name="ellipsis-horizontal-circle-outline" size={22} color={TEXT_PRIMARY} />
+          </Pressable>
+        </View>
+      </View>
+
+      <View style={styles.tabBar}>
+        {tabs.map((tab) => (
+          <Pressable
+            key={tab.key}
+            style={[styles.tab, activeTab === tab.key && styles.tabActive]}
+            onPress={() => setActiveTab(tab.key)}
+          >
+            <Text style={[styles.tabText, activeTab === tab.key && styles.tabTextActive]}>
+              {tab.label}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+
       <FlatList
-        data={!isLoading && !isError ? filtered : []}
-        renderItem={renderCard}
-        keyExtractor={(item) => item.id}
-        ListHeaderComponent={ListHeader}
-        ListEmptyComponent={ListEmpty}
+        data={filteredAppointments}
+        keyExtractor={(item, index) => item.id || item.appointment_id || index.toString()}
+        renderItem={renderAppointment}
+        ListEmptyComponent={renderEmpty}
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
         refreshControl={
-          <RefreshControl
-            refreshing={isFetching && !isLoading}
-            onRefresh={refetch}
-            tintColor={colors.primary}
-            colors={[colors.primary]}
-          />
+          <RefreshControl refreshing={isLoading} onRefresh={refetch} tintColor={BLUE} />
         }
-        ItemSeparatorComponent={() => <View style={{ height: 10 }} />}
       />
 
-      {/* FAB */}
-      <Pressable
-        style={({ pressed }) => [
-          styles.fab,
-          { backgroundColor: colors.primary, opacity: pressed ? 0.85 : 1 },
-        ]}
-        onPress={() => router.push('/(patient)/find-doctor' as any)}
-        accessibilityLabel="Book new appointment"
-      >
-        <Ionicons name="add" size={28} color="#FFF" />
-      </Pressable>
-    </SafeAreaView>
+      <View style={styles.floatingTabBar}>
+        <Pressable style={styles.tabBarItem} onPress={() => router.push('/(patient)/(tabs)/home')}>
+          <Ionicons name="home-outline" size={22} color={TEXT_TERTIARY} />
+          <Text style={styles.tabBarLabel}>Home</Text>
+        </Pressable>
+        <Pressable style={styles.tabBarItem}>
+          <View style={styles.tabBarItemActive}>
+            <Ionicons name="calendar" size={18} color="#fff" />
+          </View>
+          <Text style={[styles.tabBarLabel, { color: BLUE, fontWeight: '700' }]}>Appointme..</Text>
+        </Pressable>
+        <Pressable style={styles.tabBarItem} onPress={() => router.push('/(patient)/(tabs)/records')}>
+          <Ionicons name="time-outline" size={22} color={TEXT_TERTIARY} />
+          <Text style={styles.tabBarLabel}>History</Text>
+        </Pressable>
+        <Pressable style={styles.tabBarItem} onPress={() => router.push('/(patient)/ai-chat')}>
+          <Ionicons name="newspaper-outline" size={22} color={TEXT_TERTIARY} />
+          <Text style={styles.tabBarLabel}>Articles</Text>
+        </Pressable>
+        <Pressable style={styles.tabBarItem} onPress={() => router.push('/(patient)/(tabs)/profile')}>
+          <Ionicons name="person-outline" size={22} color={TEXT_TERTIARY} />
+          <Text style={styles.tabBarLabel}>Profile</Text>
+        </Pressable>
+      </View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  listContent: { padding: 20, paddingBottom: 120 },
+  container: { flex: 1, backgroundColor: BG },
 
-  // Title
-  titleRow: { paddingBottom: 20 },
-  screenTitle: { fontSize: 28, fontWeight: '700' },
+  header: {
+    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
+    paddingHorizontal: 24, paddingTop: 56, paddingBottom: 12,
+  },
+  headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  headerLogo: { width: 36, height: 36, borderRadius: 18, justifyContent: 'center', alignItems: 'center' },
+  headerTitle: { fontSize: 20, fontWeight: '700', color: TEXT_PRIMARY },
+  headerRight: { flexDirection: 'row', gap: 8 },
+  headerIconBtn: { width: 40, height: 40, borderRadius: 20, justifyContent: 'center', alignItems: 'center' },
 
-  // Tabs
-  tabRow: {
-    flexDirection: 'row',
-    gap: 8,
-    marginBottom: 20,
-    padding: 4,
-    borderRadius: 14,
-    borderWidth: 1,
+  tabBar: {
+    flexDirection: 'row', paddingHorizontal: 24, borderBottomWidth: 1, borderBottomColor: '#F3F4F6',
   },
-  tab: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 9,
-    borderRadius: 10,
-    gap: 5,
-  },
-  tabLabel: { fontSize: 13 },
-  tabBadge: {
-    minWidth: 18,
-    height: 18,
-    borderRadius: 9,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 4,
-  },
-  tabBadgeText: { fontSize: 10, fontWeight: '700' },
+  tab: { paddingVertical: 14, marginRight: 28 },
+  tabActive: { borderBottomWidth: 3, borderBottomColor: BLUE },
+  tabText: { fontSize: 15, color: TEXT_TERTIARY, fontWeight: '500' },
+  tabTextActive: { color: BLUE, fontWeight: '700' },
 
-  // Error
-  errorBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    padding: 12,
-    borderRadius: 12,
-    borderWidth: 1,
-    marginBottom: 16,
-  },
-  errorText: { flex: 1, fontSize: 13 },
-  retryText: { fontSize: 13, fontWeight: '600' },
+  listContent: { padding: 24, paddingBottom: 120 },
 
-  // Appointment Card
-  appointmentCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 14,
-    borderRadius: 14,
-    borderWidth: 1,
-    gap: 12,
+  card: {
+    backgroundColor: '#fff', borderRadius: 20, padding: 16, marginBottom: 16,
+    shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 10, elevation: 3,
   },
-  cardAvatar: { width: 46, height: 46, borderRadius: 23, justifyContent: 'center', alignItems: 'center' },
-  cardInfo: { flex: 1 },
-  cardDoctor: { fontSize: 15, fontWeight: '600', marginBottom: 2 },
-  cardSpecialty: { fontSize: 12, marginBottom: 5 },
-  cardMeta: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  cardMetaText: { fontSize: 12 },
-
-  // Status badge
-  statusBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, alignSelf: 'center' },
-  statusText: { fontSize: 11, fontWeight: '600' },
-
-  // Empty
-  emptyCard: {
-    alignItems: 'center',
-    padding: 40,
-    borderRadius: 16,
-    borderWidth: 1,
-    gap: 8,
-    marginTop: 8,
+  cardTop: { flexDirection: 'row', gap: 14, alignItems: 'flex-start' },
+  cardAvatarWrap: {},
+  cardAvatar: {
+    width: 64, height: 64, borderRadius: 32, backgroundColor: BLUE_LIGHT,
+    justifyContent: 'center', alignItems: 'center',
   },
-  emptyTitle: { fontSize: 16, fontWeight: '600', marginTop: 8, textAlign: 'center' },
-  emptySubtitle: { fontSize: 13, textAlign: 'center', lineHeight: 20 },
-  bookButton: { marginTop: 12, paddingHorizontal: 28, paddingVertical: 11, borderRadius: 12 },
-  bookButtonText: { color: '#FFF', fontSize: 14, fontWeight: '600' },
-
-  // FAB
-  fab: {
-    position: 'absolute',
-    bottom: 90,
-    right: 20,
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    justifyContent: 'center',
-    alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 8,
-    elevation: 8,
+  cardInfo: { flex: 1, gap: 4 },
+  cardDoctorName: { fontSize: 17, fontWeight: '700', color: TEXT_PRIMARY },
+  cardTypeRow: { flexDirection: 'row', alignItems: 'center' },
+  cardTypeText: { fontSize: 13, color: TEXT_SECONDARY },
+  cardTypeDot: { color: TEXT_TERTIARY },
+  statusPill: {
+    paddingHorizontal: 10, paddingVertical: 3, borderRadius: 6, borderWidth: 1.5,
   },
+  statusPillText: { fontSize: 11, fontWeight: '600' },
+  cardDateTime: { fontSize: 13, color: TEXT_SECONDARY, marginTop: 2 },
+  typeIconCircle: {
+    width: 44, height: 44, borderRadius: 22, justifyContent: 'center', alignItems: 'center',
+  },
+
+  cardActions: {
+    flexDirection: 'row', gap: 10, marginTop: 14, paddingTop: 14,
+    borderTopWidth: 1, borderTopColor: '#F3F4F6',
+  },
+  actionBtn: {
+    flex: 1, paddingVertical: 12, borderRadius: 22, alignItems: 'center', justifyContent: 'center',
+  },
+  actionBtnOutline: { borderWidth: 1.5, borderColor: BLUE, backgroundColor: '#fff' },
+  actionBtnFilled: { backgroundColor: BLUE },
+  actionBtnText: { fontSize: 14, fontWeight: '600' },
+
+  emptyState: { alignItems: 'center', paddingTop: 60, paddingHorizontal: 32 },
+  emptyIllustration: { width: 160, height: 130, marginBottom: 24, position: 'relative' },
+  emptyClipboard: {
+    width: 100, height: 120, borderRadius: 10, position: 'absolute', right: 10, top: 0,
+    alignItems: 'center', paddingTop: 20,
+  },
+  emptyClipboard2: {
+    width: 90, height: 110, borderRadius: 10, position: 'absolute', left: 10, top: 10,
+    transform: [{ rotate: '-10deg' }],
+  },
+  emptyClipboardTop: {
+    width: 30, height: 10, borderRadius: 5, position: 'absolute', top: -5, alignSelf: 'center',
+  },
+  emptyLines: { marginTop: 30, gap: 8, width: '70%' },
+  emptyLine: { height: 6, borderRadius: 3 },
+  emptyTitle: { fontSize: 18, fontWeight: '700', color: TEXT_PRIMARY, textAlign: 'center', marginBottom: 8 },
+  emptySubtitle: { fontSize: 14, color: TEXT_SECONDARY, textAlign: 'center', lineHeight: 22 },
+
+  floatingTabBar: {
+    position: 'absolute', bottom: 16, left: 16, right: 16,
+    flexDirection: 'row', backgroundColor: '#fff', borderRadius: 28,
+    paddingVertical: 10, paddingHorizontal: 8,
+    shadowColor: '#000', shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.12, shadowRadius: 20, elevation: 12,
+    justifyContent: 'space-around', alignItems: 'center',
+  },
+  tabBarItem: { alignItems: 'center', gap: 3 },
+  tabBarItemActive: {
+    width: 38, height: 38, borderRadius: 19, backgroundColor: BLUE,
+    justifyContent: 'center', alignItems: 'center',
+  },
+  tabBarLabel: { fontSize: 10, color: TEXT_TERTIARY, fontWeight: '500' },
 });
