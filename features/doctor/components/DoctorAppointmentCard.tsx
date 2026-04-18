@@ -1,8 +1,10 @@
 import React from 'react';
 import { View, Text, StyleSheet, Pressable, Alert, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { router } from 'expo-router';
 import { useTheme } from '@/shared/ui/theme/ThemeProvider';
 import { useUpdateAppointmentStatus } from '@/features/doctor/hooks/useDoctorAppointments';
+import AppointmentStatusBadge from '../../../src/components/AppointmentStatusBadge';
 
 interface AppointmentData {
   id?: string;
@@ -25,22 +27,15 @@ interface AppointmentData {
 
 type Props = { appointment: AppointmentData; index?: number };
 
-const STATUS_COLOR: Record<string, string> = {
-  confirmed: '#00C48C',
-  pending:   '#FFB020',
-  cancelled: '#FF4D4F',
-  completed: '#0066FF',
-  scheduled: '#00C48C',
-  booked:    '#00C48C',
-};
-const STATUS_BG: Record<string, string> = {
-  confirmed: 'rgba(0,196,140,0.1)',
-  pending:   'rgba(255,176,32,0.1)',
-  cancelled: 'rgba(255,77,79,0.1)',
-  completed: 'rgba(0,102,255,0.1)',
-  scheduled: 'rgba(0,196,140,0.1)',
-  booked:    'rgba(0,196,140,0.1)',
-};
+type BadgeStatus = 'pending' | 'scheduled' | 'completed' | 'cancelled' | 'rejected';
+
+function toBadgeStatus(s: string): BadgeStatus {
+  if (s === 'confirmed' || s === 'booked' || s === 'scheduled') return 'scheduled';
+  if (s === 'completed') return 'completed';
+  if (s === 'cancelled') return 'cancelled';
+  if (s === 'rejected') return 'rejected';
+  return 'pending';
+}
 
 function resolveStr(val: any, fallback: string): string {
   if (!val) return fallback;
@@ -76,8 +71,7 @@ export function DoctorAppointmentCard({ appointment }: Props) {
 
   console.log('[AppointmentCard] id:', aptId, 'status:', status, 'keys:', Object.keys(raw).join(','));
 
-  const sc = STATUS_COLOR[status] ?? '#FFB020';
-  const sb = STATUS_BG[status]   ?? 'rgba(255,176,32,0.1)';
+  const badgeStatus = toBadgeStatus(status);
   const isOnline = aptType === 'video_call';
   const isPending = updateStatus.isPending;
 
@@ -156,11 +150,7 @@ export function DoctorAppointmentCard({ appointment }: Props) {
           </View>
         </View>
 
-        <View style={[styles.statusBadge, { backgroundColor: sb }]}>
-          <Text style={[styles.statusText, { color: sc }]}>
-            {status.charAt(0).toUpperCase() + status.slice(1)}
-          </Text>
-        </View>
+        <AppointmentStatusBadge status={badgeStatus} size="sm" />
       </View>
 
       {/* Notes */}
@@ -218,24 +208,41 @@ export function DoctorAppointmentCard({ appointment }: Props) {
         </View>
       )}
 
-      {/* Confirmed action: Mark Complete */}
+      {/* Confirmed / Scheduled actions: Start Session + Cancel */}
       {status === 'confirmed' && (
         <View style={[styles.actionRow, { borderTopColor: colors.border }]}>
           <Pressable
             style={({ pressed }) => [
               styles.actionBtn,
-              styles.completeBtn,
-              { backgroundColor: colors.primary, opacity: pressed || isPending ? 0.6 : 1 },
+              styles.declineBtn,
+              { borderColor: '#FEE2E2', opacity: pressed || isPending ? 0.6 : 1 },
             ]}
-            onPress={completePress}
+            onPress={declinePress}
+            disabled={isPending}
+          >
+            <Ionicons name="close" size={16} color="#B91C1C" />
+            <Text style={[styles.actionBtnText, { color: '#B91C1C' }]}>Cancel</Text>
+          </Pressable>
+          <Pressable
+            style={({ pressed }) => [
+              styles.actionBtn,
+              styles.confirmBtn,
+              { opacity: pressed || isPending ? 0.6 : 1 },
+            ]}
+            onPress={() =>
+              router.push({
+                pathname: '/(doctor)/doctor-chat' as any,
+                params: { appointmentId: aptId, patientName },
+              })
+            }
             disabled={isPending}
           >
             {isPending
               ? <ActivityIndicator size="small" color="#FFF" />
               : (
                 <>
-                  <Ionicons name="checkmark-done" size={16} color="#FFF" />
-                  <Text style={[styles.actionBtnText, { color: '#FFF' }]}>Mark Complete</Text>
+                  <Ionicons name="videocam" size={16} color="#FFF" />
+                  <Text style={[styles.actionBtnText, { color: '#FFF' }]}>Start Session</Text>
                 </>
               )
             }
@@ -254,8 +261,6 @@ const styles = StyleSheet.create({
   patientName: { fontSize: 15, fontWeight: '600', marginBottom: 2 },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   metaText: { fontSize: 12, marginRight: 6 },
-  statusBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, alignSelf: 'flex-start', flexShrink: 0 },
-  statusText: { fontSize: 11, fontWeight: '600' },
   notesRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -282,6 +287,5 @@ const styles = StyleSheet.create({
   },
   declineBtn: { borderWidth: 1.5, borderColor: '#FF4D4F', backgroundColor: 'transparent' },
   confirmBtn: { backgroundColor: '#00C48C' },
-  completeBtn: {},
   actionBtnText: { fontSize: 14, fontWeight: '600' },
 });

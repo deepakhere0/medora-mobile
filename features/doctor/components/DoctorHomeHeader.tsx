@@ -12,6 +12,8 @@ type Props = {
   name: string;
   avatarUrl?: string;
   hasNotifications?: boolean;
+  unreadCount?: number;
+  onBellPress?: () => void;
 };
 
 function getGreeting(): string {
@@ -21,7 +23,7 @@ function getGreeting(): string {
   return 'Good evening';
 }
 
-export function DoctorHomeHeader({ name, avatarUrl, hasNotifications = false }: Props) {
+export function DoctorHomeHeader({ name, avatarUrl, hasNotifications = false, unreadCount = 0, onBellPress }: Props) {
   const { colors } = useTheme();
 
   return (
@@ -50,12 +52,21 @@ export function DoctorHomeHeader({ name, avatarUrl, hasNotifications = false }: 
       <View style={styles.actions}>
         <TouchableOpacity
           style={[styles.bellBtn, { backgroundColor: colors.backgroundSecondary }]}
-          onPress={() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {})}
+          onPress={() => {
+            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+            onBellPress?.();
+          }}
           activeOpacity={0.7}
         >
           <Ionicons name="notifications-outline" size={20} color={colors.text} />
-          {hasNotifications && (
-            <View style={[styles.notifDot, { backgroundColor: colors.error, borderColor: colors.background }]} />
+          {(unreadCount > 0 || hasNotifications) && (
+            <View style={[styles.notifBadge, { borderColor: colors.background }]}>
+              {unreadCount > 0 && (
+                <Text style={styles.notifBadgeText}>
+                  {unreadCount > 9 ? '9+' : unreadCount}
+                </Text>
+              )}
+            </View>
           )}
         </TouchableOpacity>
         <TouchableOpacity
@@ -100,13 +111,23 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  notifDot: {
+  notifBadge: {
     position: 'absolute',
-    top: 8,
-    right: 8,
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    borderWidth: 1.5,
+    top: -4,
+    right: -4,
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: '#EF4444',
+    borderWidth: 2,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 3,
+  },
+  notifBadgeText: {
+    color: '#fff',
+    fontSize: 10,
+    fontWeight: '700',
+    lineHeight: 13,
   },
 });
