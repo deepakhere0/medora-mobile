@@ -8,6 +8,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { useAppointments } from '../hooks/useAppointments';
 import { apiClient } from '@/shared/api/client';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import CancelAppointmentModal from '../../../src/components/CancelAppointmentModal';
+import AppointmentStatusBadge from '../../../src/components/AppointmentStatusBadge';
 
 const BLUE = '#246BFD';
 const BLUE_LIGHT = '#EBF3FF';
@@ -24,6 +26,8 @@ type TabType = 'upcoming' | 'completed' | 'cancelled';
 export default function AppointmentsScreen() {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<TabType>('upcoming');
+  const [cancelVisible, setCancelVisible] = useState(false);
+  const [cancelTargetId, setCancelTargetId] = useState<string | null>(null);
   const { data: appointments, isLoading, refetch } = useAppointments();
   const queryClient = useQueryClient();
 
@@ -47,17 +51,15 @@ export default function AppointmentsScreen() {
 
   const filteredAppointments = appointmentsList.filter((apt: any) => {
     const status = (apt.status || '').toLowerCase();
-    if (activeTab === 'upcoming') return status === 'pending' || status === 'confirmed' || status === 'upcoming';
+    if (activeTab === 'upcoming') return ['pending', 'confirmed', 'upcoming', 'scheduled'].includes(status);
     if (activeTab === 'completed') return status === 'completed';
-    if (activeTab === 'cancelled') return status === 'cancelled';
+    if (activeTab === 'cancelled') return status === 'cancelled' || status === 'rejected';
     return true;
   });
 
   const handleCancel = (id: string) => {
-    Alert.alert('Cancel Appointment', 'Are you sure you want to cancel this appointment?', [
-      { text: 'No', style: 'cancel' },
-      { text: 'Yes, Cancel', style: 'destructive', onPress: () => cancelMutation.mutate(id) },
-    ]);
+    setCancelTargetId(id);
+    setCancelVisible(true);
   };
 
   const tabs: { key: TabType; label: string }[] = [
@@ -72,12 +74,13 @@ export default function AppointmentsScreen() {
     return { name: 'call', color: BLUE };
   };
 
-  const getStatusStyle = (status: string) => {
-    const s = status?.toLowerCase();
-    if (s === 'completed') return { color: GREEN, bg: '#E8FFF3', border: GREEN, label: 'Completed' };
-    if (s === 'cancelled') return { color: RED, bg: '#FFF1F0', border: RED, label: 'Cancelled' };
-    if (s === 'confirmed') return { color: BLUE, bg: BLUE_LIGHT, border: BLUE, label: 'Upcoming' };
-    return { color: ORANGE, bg: '#FFF8EB', border: ORANGE, label: 'Upcoming' };
+  const toBadgeStatus = (s: string): 'pending' | 'scheduled' | 'completed' | 'cancelled' | 'rejected' => {
+    const lower = s?.toLowerCase();
+    if (lower === 'confirmed' || lower === 'scheduled' || lower === 'upcoming') return 'scheduled';
+    if (lower === 'completed') return 'completed';
+    if (lower === 'cancelled') return 'cancelled';
+    if (lower === 'rejected') return 'rejected';
+    return 'pending';
   };
 
   const renderAppointment = ({ item }: { item: any }) => {
@@ -87,11 +90,22 @@ export default function AppointmentsScreen() {
     const time = item.start_time || item.time || item.time_slot || '';
     const status = (typeof item.status === 'object' ? item.status?.label : item.status) || 'pending';
     const type = item.appointment_type || item.type || 'in_person';
-    const statusStyle = getStatusStyle(status);
+    const badgeStatus = toBadgeStatus(status);
+    const isPending = status.toLowerCase() === 'pending';
+    const isRejected = status.toLowerCase() === 'rejected';
+    const rejectionReason = item.rejection_reason || item.reject_reason || '';
     const typeIcon = getTypeIcon(type);
 
     return (
-      <View style={styles.card}>
+      <Pressable
+        style={styles.card}
+        onPress={() =>
+          router.push({
+            pathname: '/(patient)/appointment-detail',
+            params: { appointment: JSON.stringify(item) },
+          })
+        }
+      >
         <View style={styles.cardTop}>
           <View style={styles.cardAvatarWrap}>
             <View style={styles.cardAvatar}>
@@ -105,9 +119,7 @@ export default function AppointmentsScreen() {
                 {type === 'video_call' ? 'Video Call' : type === 'messaging' ? 'Messaging' : 'Voice Call'}
               </Text>
               <Text style={styles.cardTypeDot}> - </Text>
-              <View style={[styles.statusPill, { borderColor: statusStyle.border }]}>
-                <Text style={[styles.statusPillText, { color: statusStyle.color }]}>{statusStyle.label}</Text>
-              </View>
+              <AppointmentStatusBadge status={badgeStatus} size="sm" />
             </View>
             <Text style={styles.cardDateTime}>{date}  |  {time}</Text>
           </View>
@@ -117,19 +129,34 @@ export default function AppointmentsScreen() {
         </View>
 
         {activeTab === 'upcoming' && (
-          <View style={styles.cardActions}>
-            <Pressable
-              style={[styles.actionBtn, styles.actionBtnOutline]}
-              onPress={() => handleCancel(id)}
-            >
-              <Text style={[styles.actionBtnText, { color: BLUE }]}>Cancel Appointment</Text>
-            </Pressable>
-            <Pressable
-              style={[styles.actionBtn, styles.actionBtnFilled]}
-              onPress={() => router.push({ pathname: '/(patient)/reschedule', params: { appointmentId: id } })}
-            >
-              <Text style={[styles.actionBtnText, { color: '#fff' }]}>Reschedule</Text>
-            </Pressable>
+          <>
+            <View style={styles.cardActions}>
+              <Pressable
+                style={[styles.actionBtn, styles.actionBtnOutline]}
+                onPress={(e) => { e.stopPropagation?.(); handleCancel(id); }}
+              >
+                <Text style={[styles.actionBtnText, { color: BLUE }]}>Cancel Appointment</Text>
+              </Pressable>
+              {!isPending && (
+                <Pressable
+                  style={[styles.actionBtn, styles.actionBtnFilled]}
+                  onPress={(e) => { e.stopPropagation?.(); router.push({ pathname: '/(patient)/reschedule', params: { appointmentId: id } }); }}
+                >
+                  <Text style={[styles.actionBtnText, { color: '#fff' }]}>Reschedule</Text>
+                </Pressable>
+              )}
+            </View>
+            {isPending && (
+              <Text style={styles.pendingInfo}>
+                Waiting for doctor to confirm your booking
+              </Text>
+            )}
+          </>
+        )}
+
+        {activeTab === 'cancelled' && isRejected && !!rejectionReason && (
+          <View style={styles.rejectionRow}>
+            <Text style={styles.rejectionText}>Doctor's reason: {rejectionReason}</Text>
           </View>
         )}
 
@@ -149,7 +176,7 @@ export default function AppointmentsScreen() {
             </Pressable>
           </View>
         )}
-      </View>
+      </Pressable>
     );
   };
 
@@ -220,6 +247,19 @@ export default function AppointmentsScreen() {
         }
       />
 
+      <CancelAppointmentModal
+        visible={cancelVisible}
+        onClose={() => setCancelVisible(false)}
+        onConfirm={() => {
+          setCancelVisible(false);
+          router.push({
+            pathname: '/(patient)/cancel-appointment-reason',
+            params: { appointmentId: cancelTargetId ?? '' },
+          });
+        }}
+        refundPercent={50}
+      />
+
       <View style={styles.floatingTabBar}>
         <Pressable style={styles.tabBarItem} onPress={() => router.push('/(patient)/(tabs)/home')}>
           <Ionicons name="home-outline" size={22} color={TEXT_TERTIARY} />
@@ -286,14 +326,19 @@ const styles = StyleSheet.create({
   cardTypeRow: { flexDirection: 'row', alignItems: 'center' },
   cardTypeText: { fontSize: 13, color: TEXT_SECONDARY },
   cardTypeDot: { color: TEXT_TERTIARY },
-  statusPill: {
-    paddingHorizontal: 10, paddingVertical: 3, borderRadius: 6, borderWidth: 1.5,
-  },
-  statusPillText: { fontSize: 11, fontWeight: '600' },
   cardDateTime: { fontSize: 13, color: TEXT_SECONDARY, marginTop: 2 },
   typeIconCircle: {
     width: 44, height: 44, borderRadius: 22, justifyContent: 'center', alignItems: 'center',
   },
+
+  pendingInfo: {
+    fontSize: 12, color: TEXT_SECONDARY, textAlign: 'center',
+    paddingTop: 10, marginTop: 2,
+  },
+  rejectionRow: {
+    marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#F3F4F6',
+  },
+  rejectionText: { fontSize: 12, color: TEXT_SECONDARY },
 
   cardActions: {
     flexDirection: 'row', gap: 10, marginTop: 14, paddingTop: 14,
