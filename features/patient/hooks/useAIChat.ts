@@ -47,13 +47,14 @@ export function useAIChat() {
       let plainContent = '';
 
       if (data?.is_general) {
+        // General greeting / non-symptom message
         plainContent = data.message ?? data.greeting ?? 'How can I help you?';
-      } else if (data?.brief_advice) {
-        plainContent = data.brief_advice;
-      } else if (data?.summary) {
-        plainContent = data.summary;
+      } else if (data?.is_report_analysis) {
+        // Report image analysis — use summary as the text bubble
+        plainContent = data.summary ?? 'Here is my analysis of your medical report.';
       } else {
-        plainContent = 'Here is my analysis of your symptoms.';
+        // Symptom diagnosis — greeting is the warm acknowledgment the backend always provides
+        plainContent = data?.greeting ?? 'Here is my analysis of your symptoms.';
       }
 
       setMessages((prev) => [

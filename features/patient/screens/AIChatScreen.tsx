@@ -59,7 +59,7 @@ function BulletList({ title, items, icon, colors }: { title: string; items: stri
   );
 }
 const listStyles = StyleSheet.create({
-  section: { marginTop: 8 },
+  section: { marginTop: 8, paddingHorizontal: 12 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 6 },
   title: { fontSize: 13, fontWeight: '600' },
   item: { flexDirection: 'row', gap: 8, marginBottom: 4, paddingLeft: 4 },
@@ -67,65 +67,204 @@ const listStyles = StyleSheet.create({
   itemText: { flex: 1, fontSize: 13, lineHeight: 19 },
 });
 
+// ─── REPORT ANALYSIS ─────────────────────────────────────────────────────────
+const STATUS_COLOR: Record<string, string> = {
+  NORMAL: '#059669',
+  HIGH: '#DC2626',
+  LOW: '#D97706',
+  ABNORMAL: '#DC2626',
+};
+
+function FindingRow({ parameter, value, status, explanation, colors }: any) {
+  const color = STATUS_COLOR[status?.toUpperCase()] ?? colors.textSecondary;
+  return (
+    <View style={finding.row}>
+      <View style={finding.header}>
+        <Text style={[finding.param, { color: colors.text }]}>{parameter}</Text>
+        {value ? <Text style={[finding.value, { color: colors.textSecondary }]}>{value}</Text> : null}
+        <View style={[finding.badge, { backgroundColor: `${color}18`, borderColor: color }]}>
+          <Text style={[finding.badgeText, { color }]}>{status}</Text>
+        </View>
+      </View>
+      {explanation ? <Text style={[finding.explanation, { color: colors.textSecondary }]}>{explanation}</Text> : null}
+    </View>
+  );
+}
+const finding = StyleSheet.create({
+  row: { borderRadius: 10, borderWidth: 1, borderColor: '#E2E8F0', padding: 10, marginBottom: 6 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
+  param: { fontWeight: '600', fontSize: 13, flex: 1 },
+  value: { fontSize: 12 },
+  badge: { borderWidth: 1, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 },
+  badgeText: { fontSize: 10, fontWeight: '700' },
+  explanation: { fontSize: 12, marginTop: 5, lineHeight: 17 },
+});
+
+function ReportAnalysisCard({ data, colors }: { data: AIResponseData; colors: any }) {
+  return (
+    <View style={report.container}>
+      <View style={[report.typeRow, { backgroundColor: colors.primaryLight }]}>
+        <Ionicons name="document-text-outline" size={13} color={colors.primary} />
+        <Text style={[report.typeText, { color: colors.primary }]}>{data.report_type || 'Medical Report Analysis'}</Text>
+      </View>
+      {data.summary ? (
+        <View style={report.summaryBox}>
+          <Text style={report.summaryLabel}>Summary</Text>
+          <Text style={[report.summaryText, { color: colors.text }]}>{data.summary}</Text>
+        </View>
+      ) : null}
+      {data.findings && data.findings.length > 0 ? (
+        <View style={{ marginTop: 8 }}>
+          <Text style={[report.sectionTitle, { color: colors.text }]}>Findings</Text>
+          {data.findings.map((f, i) => (
+            <FindingRow key={i} {...f} colors={colors} />
+          ))}
+        </View>
+      ) : null}
+      {data.concerns && data.concerns.length > 0 ? (
+        <View style={report.concernsBox}>
+          <Text style={report.concernsTitle}>⚠️ Concerns</Text>
+          {data.concerns.map((c, i) => (
+            <Text key={i} style={report.concernItem}>• {c}</Text>
+          ))}
+        </View>
+      ) : null}
+      {data.recommendations ? (
+        <View style={{ marginTop: 8 }}>
+          <Text style={[report.sectionTitle, { color: colors.text }]}>Recommendations</Text>
+          <View style={report.recommendBox}>
+            <Text style={report.recommendText}>
+              {typeof data.recommendations === 'string' ? data.recommendations : data.recommendations.join('\n')}
+            </Text>
+          </View>
+        </View>
+      ) : null}
+      <Text style={[report.disclaimer, { color: colors.textTertiary }]}>
+        {data.disclaimer ?? '⚕️ AI-generated analysis. Consult a doctor for official diagnosis.'}
+      </Text>
+    </View>
+  );
+}
+const report = StyleSheet.create({
+  container: { marginTop: 6 },
+  typeRow: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, alignSelf: 'flex-start', marginBottom: 8 },
+  typeText: { fontSize: 12, fontWeight: '700' },
+  summaryBox: { backgroundColor: '#EFF6FF', borderRadius: 10, padding: 10, marginBottom: 4 },
+  summaryLabel: { fontSize: 11, fontWeight: '700', color: '#1D4ED8', marginBottom: 3 },
+  summaryText: { fontSize: 13, lineHeight: 19 },
+  sectionTitle: { fontSize: 13, fontWeight: '700', marginBottom: 6 },
+  concernsBox: { backgroundColor: '#FFFBEB', borderRadius: 10, padding: 10, borderWidth: 1, borderColor: '#FCD34D', marginTop: 8 },
+  concernsTitle: { fontSize: 12, fontWeight: '700', color: '#92400E', marginBottom: 4 },
+  concernItem: { fontSize: 13, color: '#78350F', lineHeight: 20 },
+  recommendBox: { backgroundColor: '#ECFDF5', borderRadius: 10, padding: 10, borderWidth: 1, borderColor: '#A7F3D0' },
+  recommendText: { fontSize: 13, color: '#065F46', lineHeight: 19 },
+  disclaimer: { fontSize: 11, marginTop: 10, lineHeight: 16, fontStyle: 'italic' },
+});
+
+// ─── SYMPTOM DIAGNOSIS ────────────────────────────────────────────────────────
 function StructuredResponse({ data, colors }: { data: AIResponseData; colors: any }) {
+  const cure = data.detailed_cure;
   return (
     <View style={structured.container}>
-      {/* Condition + severity */}
-      {data.condition && (
+      {/* Condition name + severity — backend key: condition_name */}
+      {data.condition_name && (
         <View style={structured.conditionRow}>
-          <Text style={[structured.condition, { color: colors.text }]}>{data.condition}</Text>
+          <Text style={[structured.condition, { color: colors.text }]}>{data.condition_name}</Text>
           {data.severity && <SeverityBadge severity={data.severity} colors={colors} />}
         </View>
       )}
 
-      {/* Specialist */}
-      {data.specialist_type && (
-        <View style={[structured.specialistRow, { backgroundColor: colors.primaryLight }]}>
-          <Ionicons name="medical-outline" size={13} color={colors.primary} />
-          <Text style={[structured.specialistText, { color: colors.primary }]}>
-            See a {data.specialist_type}
-          </Text>
+      {/* Treatment card */}
+      {cure && (
+        <View style={[structured.cureCard, { borderColor: colors.border }]}>
+          <View style={[structured.cureHeader, { backgroundColor: colors.primaryLight }]}>
+            <Ionicons name="pulse-outline" size={13} color={colors.primary} />
+            <Text style={[structured.cureTitle, { color: colors.primary }]}>{cure.title || 'Treatment Guide'}</Text>
+          </View>
+
+          {/* Home remedies */}
+          <BulletList
+            title="Home Remedies"
+            items={cure.home_remedies ?? []}
+            icon="leaf-outline"
+            colors={colors}
+          />
+
+          {/* Medicines — backend key: medicines (NOT medications) */}
+          <BulletList
+            title="Medicines (OTC)"
+            items={cure.medicines ?? []}
+            icon="medkit-outline"
+            colors={colors}
+          />
+
+          {/* Lifestyle tips — backend key: lifestyle */}
+          <BulletList
+            title="Lifestyle Tips"
+            items={cure.lifestyle ?? []}
+            icon="fitness-outline"
+            colors={colors}
+          />
+
+          {/* Warning signs — backend key: warning_signs */}
+          {cure.warning_signs && cure.warning_signs.length > 0 && (
+            <View style={structured.warningBox}>
+              <View style={structured.warningHeader}>
+                <Ionicons name="warning-outline" size={13} color="#DC2626" />
+                <Text style={structured.warningTitle}>Warning Signs — See Doctor Immediately</Text>
+              </View>
+              {cure.warning_signs.map((item, i) => (
+                <View key={i} style={listStyles.item}>
+                  <View style={[listStyles.bullet, { backgroundColor: '#DC2626' }]} />
+                  <Text style={[listStyles.itemText, { color: '#7F1D1D' }]}>{item}</Text>
+                </View>
+              ))}
+            </View>
+          )}
         </View>
       )}
 
-      {/* Immediate steps */}
-      <BulletList
-        title="Immediate Steps"
-        items={data.detailed_cure?.immediate_steps ?? []}
-        icon="flash-outline"
-        colors={colors}
-      />
+      {/* Specialist recommendation */}
+      {data.specialist_type && (
+        <View style={[structured.specialistCard, { borderColor: '#BBF7D0' }]}>
+          <View style={[structured.specialistBadge, { backgroundColor: '#DCFCE7' }]}>
+            <Text style={structured.specialistBadgeText}>Recommended</Text>
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={[structured.specialistName, { color: colors.text }]}>{data.specialist_type}</Text>
+            {data.specialist_reason ? (
+              <Text style={[structured.specialistReason, { color: colors.textSecondary }]}>{data.specialist_reason}</Text>
+            ) : null}
+          </View>
+        </View>
+      )}
 
-      {/* Home remedies */}
-      <BulletList
-        title="Home Remedies"
-        items={data.detailed_cure?.home_remedies ?? []}
-        icon="leaf-outline"
-        colors={colors}
-      />
+      {/* Alternative specialist */}
+      {data.alt_specialist_type && (
+        <View style={[structured.specialistCard, { borderColor: colors.border }]}>
+          <View style={[structured.specialistBadge, { backgroundColor: colors.primaryLight }]}>
+            <Text style={[structured.specialistBadgeText, { color: colors.primary }]}>Alternative</Text>
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={[structured.specialistName, { color: colors.text }]}>{data.alt_specialist_type}</Text>
+            {data.alt_specialist_reason ? (
+              <Text style={[structured.specialistReason, { color: colors.textSecondary }]}>{data.alt_specialist_reason}</Text>
+            ) : null}
+          </View>
+        </View>
+      )}
 
-      {/* Medications */}
-      <BulletList
-        title="Medications"
-        items={data.detailed_cure?.medications ?? []}
-        icon="medkit-outline"
-        colors={colors}
-      />
-
-      {/* When to see doctor */}
-      {data.detailed_cure?.when_to_see_doctor && (
-        <View style={[structured.whenBox, { backgroundColor: '#FEF3C7', borderColor: '#D97706' }]}>
-          <Ionicons name="time-outline" size={13} color="#D97706" />
-          <Text style={[structured.whenText, { color: '#92400E' }]}>
-            {data.detailed_cure.when_to_see_doctor}
-          </Text>
+      {/* Follow-up question */}
+      {data.follow_up_question && (
+        <View style={[structured.followUpBox, { backgroundColor: '#FFFBEB', borderColor: '#FCD34D' }]}>
+          <Text style={structured.followUpText}>💬 {data.follow_up_question}</Text>
         </View>
       )}
 
       {/* Disclaimer */}
-      {data.disclaimer && (
-        <Text style={[structured.disclaimer, { color: colors.textTertiary }]}>{data.disclaimer}</Text>
-      )}
+      <Text style={[structured.disclaimer, { color: colors.textTertiary }]}>
+        {data.disclaimer ?? '⚕️ This is not a medical diagnosis. Please consult a doctor.'}
+      </Text>
     </View>
   );
 }
@@ -133,15 +272,25 @@ const structured = StyleSheet.create({
   container: { marginTop: 6 },
   conditionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8, flexWrap: 'wrap', gap: 6 },
   condition: { fontSize: 15, fontWeight: '700', flex: 1 },
-  specialistRow: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, marginBottom: 6, alignSelf: 'flex-start' },
-  specialistText: { fontSize: 12, fontWeight: '600' },
-  whenBox: { flexDirection: 'row', gap: 6, padding: 10, borderRadius: 10, borderWidth: 1, marginTop: 8, alignItems: 'flex-start' },
-  whenText: { flex: 1, fontSize: 12, lineHeight: 18 },
+  cureCard: { borderRadius: 12, borderWidth: 1, overflow: 'hidden', marginBottom: 8 },
+  cureHeader: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8 },
+  cureTitle: { fontSize: 13, fontWeight: '700' },
+  warningBox: { backgroundColor: '#FEF2F2', borderRadius: 10, padding: 10, borderWidth: 1, borderColor: '#FECACA', marginTop: 8, marginHorizontal: 12, marginBottom: 4 },
+  warningHeader: { flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 6 },
+  warningTitle: { fontSize: 12, fontWeight: '700', color: '#DC2626' },
+  specialistCard: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, borderWidth: 1, borderRadius: 12, padding: 10, marginBottom: 6 },
+  specialistBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
+  specialistBadgeText: { fontSize: 10, fontWeight: '700', color: '#059669' },
+  specialistName: { fontSize: 14, fontWeight: '700' },
+  specialistReason: { fontSize: 12, marginTop: 2, lineHeight: 17 },
+  followUpBox: { borderRadius: 10, borderWidth: 1, padding: 10, marginTop: 4, marginBottom: 4 },
+  followUpText: { fontSize: 13, color: '#92400E', lineHeight: 19 },
   disclaimer: { fontSize: 11, marginTop: 10, lineHeight: 16, fontStyle: 'italic' },
 });
 
 function MessageBubble({ item, colors }: { item: ChatMessage; colors: any }) {
   const isUser = item.role === 'user';
+  const d = item.structured;
   return (
     <View style={[
       bubbleStyles.bubble,
@@ -158,8 +307,12 @@ function MessageBubble({ item, colors }: { item: ChatMessage; colors: any }) {
       <Text style={[bubbleStyles.text, { color: isUser ? '#fff' : colors.text }]}>
         {item.content}
       </Text>
-      {!isUser && item.structured && (
-        <StructuredResponse data={item.structured} colors={colors} />
+      {!isUser && d && (
+        d.is_report_analysis
+          ? <ReportAnalysisCard data={d} colors={colors} />
+          : !d.is_general
+            ? <StructuredResponse data={d} colors={colors} />
+            : null
       )}
       <Text style={[bubbleStyles.time, { color: isUser ? 'rgba(255,255,255,0.55)' : colors.textTertiary }]}>
         {item.timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}

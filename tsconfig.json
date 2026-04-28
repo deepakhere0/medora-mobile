@@ -12,6 +12,12 @@
       ],
       "@/assets/*": [
         "assets/*"
+      ],
+      "@/components/*": [
+        "components/*"
+      ],
+      "@/constants/*": [
+        "constants/*"
       ]
     }
   },

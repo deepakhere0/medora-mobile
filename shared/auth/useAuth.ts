@@ -7,6 +7,7 @@ import {
   getUserData,
   clearAllStorage,
 } from './token-storage';
+import { isTokenExpired } from './tokenUtils';
 import type { AppUser, LoginRequest, UserRole } from '../types/common.types';
 
 interface AuthState {
@@ -38,6 +39,13 @@ export const useAuth = create<AuthState>((set) => ({
       const userDataStr = await getUserData();
 
       if (token && userDataStr) {
+        // Treat an expired stored token the same as having no session.
+        if (isTokenExpired(token)) {
+          console.log('[Auth] Stored token is expired — clearing session');
+          await clearAllStorage();
+          set({ isLoading: false });
+          return;
+        }
         const userData = JSON.parse(userDataStr) as AppUser;
         console.log('[Auth] Found stored session:', userData.role, userData.email);
         set({ user: userData, role: userData.role, isAuthenticated: true, isLoading: false });

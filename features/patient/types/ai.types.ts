@@ -6,11 +6,20 @@ export interface ChatMessage {
   timestamp: Date;
 }
 
+/**
+ * Mirrors the backend SYSTEM_PROMPT JSON schema exactly.
+ * Backend key names:  condition_name, detailed_cure.medicines,
+ *                     detailed_cure.lifestyle, detailed_cure.warning_signs,
+ *                     specialist_reason, alt_specialist_reason, follow_up_question
+ */
 export interface DetailedCure {
-  immediate_steps?: string[];
+  title?: string;
   home_remedies?: string[];
-  medications?: string[];
-  when_to_see_doctor?: string;
+  /** OTC medicine suggestions — backend key is `medicines` (not medications) */
+  medicines?: string[];
+  lifestyle?: string[];
+  /** Red-flag signs — backend key is `warning_signs` */
+  warning_signs?: string[];
 }
 
 export interface RecommendedDoctor {
@@ -18,24 +27,37 @@ export interface RecommendedDoctor {
   name: string;
   specialization: string;
   experience_years?: number;
+  consultation_fee?: number;
 }
 
 export interface AIResponseData {
   is_general?: boolean;
   greeting?: string;
   message?: string;
-  condition?: string;
+  /** Backend returns `condition_name` (not `condition`) */
+  condition_name?: string;
   severity?: 'mild' | 'moderate' | 'severe' | string;
-  specialist_type?: string;
-  alt_specialist_type?: string;
-  brief_advice?: string;
   detailed_cure?: DetailedCure;
-  disclaimer?: string;
+  specialist_type?: string;
+  specialist_reason?: string;
+  alt_specialist_type?: string;
+  alt_specialist_reason?: string;
+  follow_up_question?: string;
   recommended_doctors?: RecommendedDoctor[];
   alt_recommended_doctors?: RecommendedDoctor[];
-  // report analysis fields
+  // Report-analysis fields (image path)
   is_report_analysis?: boolean;
+  report_type?: string;
   summary?: string;
+  findings?: Array<{
+    parameter: string;
+    value: string;
+    status: 'NORMAL' | 'HIGH' | 'LOW' | 'ABNORMAL' | string;
+    explanation: string;
+  }>;
+  concerns?: string[];
+  recommendations?: string | string[];
+  disclaimer?: string;
 }
 
 export interface SymptomCheckResponse {
