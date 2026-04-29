@@ -3,6 +3,10 @@ export interface ChatMessage {
   role: 'user' | 'assistant';
   content: string;
   structured?: AIResponseData;
+  /** Local URI of a file/image the user attached — shown as an inline preview */
+  fileUri?: string;
+  /** MIME type of the attached file (e.g. "image/jpeg", "application/pdf") */
+  fileMime?: string;
   timestamp: Date;
 }
 
@@ -47,16 +51,14 @@ export interface AIResponseData {
   alt_recommended_doctors?: RecommendedDoctor[];
   // Report-analysis fields (image path)
   is_report_analysis?: boolean;
-  report_type?: string;
   summary?: string;
-  findings?: Array<{
-    parameter: string;
+  important_points?: string[];
+  values?: Array<{
+    name: string;
     value: string;
-    status: 'NORMAL' | 'HIGH' | 'LOW' | 'ABNORMAL' | string;
-    explanation: string;
+    status: 'normal' | 'high' | 'low' | string;
   }>;
-  concerns?: string[];
-  recommendations?: string | string[];
+  explanation?: string;
   disclaimer?: string;
 }
 
