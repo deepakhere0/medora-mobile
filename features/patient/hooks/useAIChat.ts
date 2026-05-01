@@ -9,12 +9,12 @@ const WELCOME: ChatMessage = {
   timestamp: new Date(),
 };
 
-export function useAIChat() {
+export function useAIChat(initialContext?: any) {
   const [messages, setMessages] = useState<ChatMessage[]>([WELCOME]);
   const [isLoading, setIsLoading] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [remainingCalls, setRemainingCalls] = useState<number | null>(null);
-  const [lastReportContext, setLastReportContext] = useState<any>(null);
+  const [lastReportContext, setLastReportContext] = useState<any>(initialContext || null);
 
   const sendMessage = useCallback(async (text: string) => {
     if (!text.trim() || isLoading) return;

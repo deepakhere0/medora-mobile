@@ -5,6 +5,7 @@ import { router } from 'expo-router';
 import { useTheme } from '@/shared/ui/theme/ThemeProvider';
 import { useUpdateAppointmentStatus } from '@/features/doctor/hooks/useDoctorAppointments';
 import AppointmentStatusBadge from '../../../src/components/AppointmentStatusBadge';
+import { logError, logWarn } from '@/features/doctor/utils/logger';
 
 interface AppointmentData {
   id?: string;
@@ -27,10 +28,11 @@ interface AppointmentData {
 
 type Props = { appointment: AppointmentData; index?: number };
 
-type BadgeStatus = 'pending' | 'scheduled' | 'completed' | 'cancelled' | 'rejected';
+type BadgeStatus = 'pending' | 'scheduled' | 'confirmed' | 'in_progress' | 'completed' | 'cancelled' | 'rejected';
 
 function toBadgeStatus(s: string): BadgeStatus {
-  if (s === 'confirmed' || s === 'booked' || s === 'scheduled') return 'scheduled';
+  if (s === 'confirmed') return 'confirmed';
+  if (s === 'in_progress') return 'in_progress';
   if (s === 'completed') return 'completed';
   if (s === 'cancelled') return 'cancelled';
   if (s === 'rejected') return 'rejected';
@@ -76,6 +78,8 @@ export function DoctorAppointmentCard({ appointment }: Props) {
   const isPending = updateStatus.isPending;
 
   const doAction = (newStatus: 'confirmed' | 'cancelled' | 'completed') => {
+    if (updateStatus.isPending || status === newStatus) return;
+    
     console.log('[Doctor] Mutating appointment', aptId, '→', newStatus);
     updateStatus.mutate(
       { appointmentId: aptId, status: newStatus },
@@ -90,9 +94,16 @@ export function DoctorAppointmentCard({ appointment }: Props) {
           );
         },
         onError: (err: any) => {
-          const detail = err?.response?.data?.detail ?? err?.message ?? 'Something went wrong.';
-          console.error('[Doctor] Error:', detail);
-          Alert.alert('Error', String(detail));
+          if (err?.response?.status >= 400) {
+            logError('DoctorAppointmentCard', err, { aptId, newStatus });
+            const detail = err?.response?.data?.detail ?? err?.message ?? 'Something went wrong.';
+            Alert.alert('Error', `${detail}\n\nAction failed. Retry?`, [
+              { text: 'Cancel', style: 'cancel' },
+              { text: 'Retry', onPress: () => doAction(newStatus) },
+            ]);
+          } else {
+            logWarn('DoctorAppointmentCard', 'Parsing error or non-400 failure on action', { msg: err?.message, aptId });
+          }
         },
       }
     );

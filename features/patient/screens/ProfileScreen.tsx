@@ -27,7 +27,7 @@ export default function ProfileScreen() {
   const userName    = user?.name         ?? 'User';
   const userEmail   = user?.email        ?? '';
   const userPhone   = user?.phone        ?? '';
-  const patientCode = user?.patient_code ?? '';
+  const patientCode = (user as any)?.patient_code ?? '';
   const appVersion  = Constants.expoConfig?.version ?? '1.0.0';
 
   const initials = userName

@@ -7,6 +7,7 @@ export interface PatientUser {
   phone: string;
   patient_code: string;
   date_of_birth?: string;
+  avatar_url?: string;
 }
 
 export interface DoctorUser {
@@ -15,6 +16,7 @@ export interface DoctorUser {
   email: string;
   phone?: string;
   specialty?: string;
+  avatar_url?: string;
 }
 
 export type AppUser =

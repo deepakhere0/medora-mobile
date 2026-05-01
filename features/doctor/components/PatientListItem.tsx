@@ -53,7 +53,7 @@ export function PatientListItem({ patient }: Props) {
           <View style={styles.metaRow}>
             <Ionicons name="time-outline" size={12} color={colors.textTertiary} />
             <Text style={[Typography.caption, { color: colors.textSecondary }]}>
-              {patient.last_visit ? `Last visit: ${formatDate(patient.last_visit)}` : 'No visits on record'}
+              {patient.last_visit_date ? `Last visit: ${formatDate(patient.last_visit_date)}` : 'No visits on record'}
             </Text>
           </View>
           {patient.blood_group && (

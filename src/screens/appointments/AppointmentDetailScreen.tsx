@@ -274,8 +274,8 @@ const styles = StyleSheet.create({
 
   /* Section title */
   sectionTitle: {
-    fontSize: 15,
     ...typography.bodyStrong,
+    fontSize: 15,
     color: colors.textPrimary,
     marginTop: spacing.lg,
     marginBottom: spacing.sm,
@@ -346,8 +346,8 @@ const styles = StyleSheet.create({
     gap: 3,
   },
   packageType: {
-    fontSize: 15,
     ...typography.bodyStrong,
+    fontSize: 15,
     color: colors.textPrimary,
   },
   packageDesc: {

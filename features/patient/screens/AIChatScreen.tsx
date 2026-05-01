@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -17,7 +17,7 @@ import {
   Image,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
 import { useTheme } from '@/shared/ui/theme/ThemeProvider';
@@ -332,11 +332,22 @@ const QUICK_PROMPTS = [
 
 export default function AIChatScreen() {
   const { colors } = useTheme();
+  const { contextPayload } = useLocalSearchParams<{ contextPayload?: string }>();
+  
+  const initialContext = useMemo(() => {
+    if (!contextPayload) return null;
+    try {
+      return JSON.parse(contextPayload);
+    } catch {
+      return null;
+    }
+  }, [contextPayload]);
+
   const {
     messages, isLoading, isUploading, setIsUploading,
     remainingCalls, lastReportContext, sendMessage, handleFollowUpQuestion, clearChat,
     addFileMessage, addAIMessage,
-  } = useAIChat();
+  } = useAIChat(initialContext);
   const [input, setInput] = useState('');
   const flatListRef = useRef<FlatList>(null);
 

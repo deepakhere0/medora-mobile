@@ -9,7 +9,7 @@ export interface Appointment {
   appointment_date: string;
   start_time: string;
   end_time?: string;
-  status: 'pending' | 'scheduled' | 'completed' | 'cancelled' | 'rejected';
+  status: 'pending' | 'scheduled' | 'confirmed' | 'in_progress' | 'completed' | 'cancelled' | 'rejected';
   appointment_type?: string;
   reason?: string;
   note?: string;
@@ -58,6 +58,11 @@ export const appointmentsApi = {
 
   completeAppointment: async (id: string): Promise<Appointment> => {
     const response = await apiClient.patch<Appointment>(`/appointments/${id}/complete`);
+    return response.data;
+  },
+
+  startAppointment: async (id: string): Promise<Appointment> => {
+    const response = await apiClient.patch<Appointment>(`/appointments/${id}/start`);
     return response.data;
   },
 

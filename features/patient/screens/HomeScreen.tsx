@@ -61,7 +61,7 @@ export default function HomeScreen() {
   const { data: raw, isLoading, refetch } = useAppointments();
   const [searchText, setSearchText] = useState('');
 
-  const appointments = Array.isArray(raw) ? raw : (raw?.appointments || raw?.data || []);
+  const appointments = raw || [];
   const upcomingApps = appointments.filter((a: any) => a.status !== 'cancelled' && a.status !== 'completed').slice(0, 3);
 
   const getInitials = (name?: string) => {

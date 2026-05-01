@@ -204,8 +204,8 @@ const styles = StyleSheet.create({
     paddingTop: spacing.sm,
   },
   sectionTitle: {
-    fontSize: 15,
     ...typography.bodyStrong,
+    fontSize: 15,
     color: colors.textPrimary,
     marginBottom: spacing.lg,
   },

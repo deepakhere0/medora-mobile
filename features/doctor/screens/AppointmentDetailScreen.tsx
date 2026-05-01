@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -11,25 +11,31 @@ import {
 } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Avatar, Badge, Card, Button } from '@/shared/ui';
+import { useIsMutating, useMutationState } from '@tanstack/react-query';
 import { Colors, FontSize, FontWeight, Spacing, BorderRadius } from '@/shared/ui';
 import {
   useDoctorAppointment,
   useUpdateAppointmentStatus,
 } from '@/features/doctor/hooks/useDoctorAppointments';
 import type { AppointmentStatus } from '@/features/doctor/types/doctor.types';
+import { logError, logWarn } from '@/features/doctor/utils/logger';
 
 const STATUS_VARIANT = {
-  confirmed: 'success',
-  pending:   'warning',
-  cancelled: 'error',
-  completed: 'info',
+  confirmed:   'success',
+  pending:     'warning',
+  in_progress: 'info',
+  cancelled:   'error',
+  rejected:    'error',
+  completed:   'info',
 } as const satisfies Record<AppointmentStatus, 'success' | 'warning' | 'error' | 'info'>;
 
 const STATUS_LABEL: Record<AppointmentStatus, string> = {
-  confirmed: 'Confirmed',
-  pending:   'Pending',
-  cancelled: 'Cancelled',
-  completed: 'Completed',
+  confirmed:   'Confirmed',
+  pending:     'Pending',
+  in_progress: 'In Progress',
+  cancelled:   'Cancelled',
+  rejected:    'Rejected',
+  completed:   'Completed',
 };
 
 function InfoRow({ label, value }: { label: string; value?: string }) {
@@ -46,10 +52,45 @@ export default function AppointmentDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data: appt, isLoading, isError } = useDoctorAppointment(id ?? '');
   const { mutate, isPending } = useUpdateAppointmentStatus();
+  
+  const [isEnding, setIsEnding] = useState(false);
+
+  // Track if any note mutation is in progress or errored
+  const pendingSaves = useIsMutating({ mutationKey: ['doctor', 'note'] });
+  const noteErrors = useMutationState({ filters: { mutationKey: ['doctor', 'note'], status: 'error' } });
+
+  useEffect(() => {
+    if (isEnding && pendingSaves === 0) {
+      setIsEnding(false);
+      if (noteErrors.length > 0) {
+        Alert.alert('Save Failed', 'Could not save the final consultation notes. Please check your connection and try again.');
+        return;
+      }
+      if (appt?.status === 'completed') return;
+      mutate(
+        { appointmentId: id!, status: 'completed' },
+        {
+          onSuccess: () => Alert.alert('Completed', 'Consultation marked as completed.'),
+          onError: (error: any) => {
+            if (error?.response?.status >= 400) {
+              logError('AppointmentDetailScreen:Complete', error, { appointmentId: id });
+              const detail = error?.response?.data?.detail ?? error?.message ?? 'Failed to complete appointment.';
+              Alert.alert('Error', `${detail}\n\nAction failed. Retry?`, [
+                { text: 'Cancel', style: 'cancel' },
+                { text: 'Retry', onPress: () => mutate({ appointmentId: id!, status: 'completed' }) },
+              ]);
+            } else {
+              logWarn('AppointmentDetailScreen:Complete', 'Parsing error or non-400 on complete', { msg: error?.message, appointmentId: id });
+            }
+          }
+        }
+      );
+    }
+  }, [isEnding, pendingSaves, noteErrors.length, id, mutate]);
 
   const confirmAction = (
     label: string,
-    status: 'confirmed' | 'completed' | 'cancelled',
+    status: 'confirmed' | 'completed' | 'cancelled' | 'in_progress',
     destructive = false
   ) => {
     Alert.alert(
@@ -60,10 +101,63 @@ export default function AppointmentDetailScreen() {
         {
           text: label,
           style: destructive ? 'destructive' : 'default',
-          onPress: () => mutate({ id: id!, payload: { status } }),
+          onPress: () => {
+            if (isPending || appt?.status === status) return;
+            mutate(
+              { appointmentId: id!, status },
+              {
+                onSuccess: () => Alert.alert('Success', `Appointment ${label.toLowerCase()} successfully.`),
+                onError: (error: any) => {
+                  if (error?.response?.status >= 400) {
+                    logError('AppointmentDetailScreen:ConfirmAction', error, { appointmentId: id, status });
+                    const detail = error?.response?.data?.detail ?? error?.message ?? `Failed to ${label.toLowerCase()} appointment.`;
+                    Alert.alert('Error', `${detail}\n\nAction failed. Retry?`, [
+                      { text: 'Cancel', style: 'cancel' },
+                      { text: 'Retry', onPress: () => mutate({ appointmentId: id!, status }) },
+                    ]);
+                  } else {
+                    logWarn('AppointmentDetailScreen:ConfirmAction', `Parsing error or non-400 on ${label}`, { msg: error?.message, appointmentId: id });
+                  }
+                }
+              }
+            );
+          },
         },
       ]
     );
+  };
+
+  const handleEndConsultation = () => {
+    setIsEnding(true);
+  };
+
+  const startConsultation = () => {
+    if (isPending) return;
+
+    if (appt?.status !== 'in_progress') {
+      mutate(
+        { appointmentId: id!, status: 'in_progress' },
+        {
+          onSuccess: () => {
+            router.push({ pathname: '/(doctor)/consultation/[id]', params: { id: appt!.patient_id } });
+          },
+          onError: (error: any) => {
+            if (error?.response?.status >= 400) {
+              logError('AppointmentDetailScreen:Start', error, { appointmentId: id });
+              const detail = error?.response?.data?.detail ?? error?.message ?? 'Failed to start consultation. Please try again.';
+              Alert.alert('Error', `${detail}\n\nAction failed. Retry?`, [
+                { text: 'Cancel', style: 'cancel' },
+                { text: 'Retry', onPress: () => startConsultation() },
+              ]);
+            } else {
+              logWarn('AppointmentDetailScreen:Start', 'Parsing error or non-400 on start', { msg: error?.message, appointmentId: id });
+            }
+          }
+        }
+      );
+    } else {
+      router.push({ pathname: '/(doctor)/consultation/[id]', params: { id: appt!.patient_id } });
+    }
   };
 
   if (isLoading) {
@@ -93,6 +187,10 @@ export default function AppointmentDetailScreen() {
     year: 'numeric',
   });
 
+  const isStuckSession = normalizedStatus === 'in_progress' &&
+    appt.consultation_started_at &&
+    (new Date().getTime() - new Date(appt.consultation_started_at).getTime()) > 60 * 60 * 1000;
+
   return (
     <SafeAreaView style={styles.safe}>
       <ScrollView
@@ -114,8 +212,8 @@ export default function AppointmentDetailScreen() {
           />
           <Text style={styles.patientName}>{appt.patient_name}</Text>
           <Badge
-            text={STATUS_LABEL[appt.status]}
-            variant={STATUS_VARIANT[appt.status]}
+            text={STATUS_LABEL[normalizedStatus as AppointmentStatus]}
+            variant={STATUS_VARIANT[normalizedStatus as AppointmentStatus]}
             size="md"
           />
         </View>
@@ -167,8 +265,17 @@ export default function AppointmentDetailScreen() {
           <Text style={styles.patientLinkText}>👤 View Patient Profile →</Text>
         </TouchableOpacity>
 
+        {/* Stuck session warning */}
+        {isStuckSession && (
+          <View style={styles.warningBox}>
+            <Text style={styles.warningText}>
+              ⚠️ This consultation has been active for over an hour. Did you forget to mark it as completed?
+            </Text>
+          </View>
+        )}
+
         {/* Action buttons */}
-        {appt.status === 'pending' && (
+        {(normalizedStatus === 'pending') && (
           <View style={styles.actions}>
             <Button
               title="Confirm Appointment"
@@ -189,15 +296,36 @@ export default function AppointmentDetailScreen() {
           </View>
         )}
 
-        {appt.status === 'confirmed' && (
+        {normalizedStatus === 'confirmed' && (
           <View style={styles.actions}>
             <Button
-              title="Mark as Completed"
+              title="Start Consultation"
               variant="primary"
               size="lg"
               fullWidth
               loading={isPending}
-              onPress={() => confirmAction('Mark Complete', 'completed')}
+              onPress={startConsultation}
+            />
+          </View>
+        )}
+
+        {normalizedStatus === 'in_progress' && (
+          <View style={styles.actions}>
+            <Button
+              title="Resume Consultation"
+              variant="secondary"
+              size="lg"
+              fullWidth
+              loading={isPending}
+              onPress={startConsultation}
+            />
+            <Button
+              title={isEnding || pendingSaves > 0 ? '💾 Saving Notes...' : 'End Consultation'}
+              variant="primary"
+              size="lg"
+              fullWidth
+              loading={isPending || isEnding || pendingSaves > 0}
+              onPress={handleEndConsultation}
             />
           </View>
         )}
@@ -298,4 +426,17 @@ const styles = StyleSheet.create({
     fontWeight: FontWeight.semibold as '600',
   },
   actions: { gap: Spacing.sm },
+  warningBox: {
+    backgroundColor: '#FEF2F2',
+    borderColor: '#FCA5A5',
+    borderWidth: 1,
+    padding: Spacing.md,
+    borderRadius: 8,
+    marginBottom: Spacing.lg,
+  },
+  warningText: {
+    color: '#991B1B',
+    fontSize: FontSize.sm,
+    fontFamily: 'Inter_500Medium',
+  },
 });

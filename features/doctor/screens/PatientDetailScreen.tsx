@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -17,8 +17,9 @@ import { Typography } from '@/shared/ui/tokens/typography';
 import { Spacing } from '@/shared/ui/tokens/spacing';
 import { Avatar, Badge, Skeleton } from '@/shared/ui';
 import { usePatient } from '@/features/doctor/hooks/usePatients';
-import { useDoctorAppointments } from '@/features/doctor/hooks/useDoctorAppointments';
+import { getSmartInsight, detectTrend, getSuggestedActions, deriveSeverityFromValues } from '@/features/doctor/utils/clinical_insights';
 import { DoctorAppointmentCard } from '@/features/doctor/components/DoctorAppointmentCard';
+import { ReportAnalysisCard } from '@/features/patient/components/ReportAnalysisCard';
 import type { AppointmentStatus } from '@/features/doctor/types/doctor.types';
 
 /* ─── helpers ─────────────────────────────────────────────────────────────── */
@@ -131,10 +132,13 @@ const rowStyles = StyleSheet.create({
 });
 
 const STATUS_CONFIG: Record<AppointmentStatus, { label: string; color: string }> = {
-  pending:   { label: 'Pending',   color: '#F59E0B' },
+  pending: { label: 'Pending', color: '#F59E0B' },
+  scheduled: { label: 'Scheduled', color: '#6366F1' },
   confirmed: { label: 'Confirmed', color: '#3B82F6' },
+  in_progress: { label: 'In Progress', color: '#8B5CF6' },
   completed: { label: 'Completed', color: '#10B981' },
   cancelled: { label: 'Cancelled', color: '#EF4444' },
+  rejected: { label: 'Rejected', color: '#DC2626' },
 };
 
 function ApptHistoryRow({
@@ -242,15 +246,73 @@ export default function PatientDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
 
   const { data: patient, isLoading, isError } = usePatient(id ?? '');
-  const { data: allAppts } = useDoctorAppointments();
 
   const patientAppts = useMemo(
     () =>
-      (allAppts ?? [])
-        .filter((a) => a.patient_id === id)
+      (patient?.appointments ?? [])
         .sort((a, b) => b.date.localeCompare(a.date)),
-    [allAppts, id],
+    [patient],
   );
+
+  const latestAnalyzedReport = useMemo(() => {
+    if (!patient?.reports) return null;
+    return patient.reports.find(r => r.ai_analysis && r.ai_analysis_status === 'completed');
+  }, [patient]);
+
+  const parsedAnalysis = useMemo(() => {
+    if (!latestAnalyzedReport?.ai_analysis) return null;
+    try {
+      return JSON.parse(latestAnalyzedReport.ai_analysis);
+    } catch {
+      return null;
+    }
+  }, [latestAnalyzedReport]);
+
+  const sortedReports = useMemo(() => {
+    if (!patient?.reports) return [];
+    return [...patient.reports].sort((a, b) => {
+      // Priority 1: severity
+      const scoreA = deriveSeverityFromValues(a.ai_analysis ? JSON.parse(a.ai_analysis).values : null, a.ai_analysis ? JSON.parse(a.ai_analysis).severity : null) === 'critical' ? 2 : deriveSeverityFromValues(a.ai_analysis ? JSON.parse(a.ai_analysis).values : null, a.ai_analysis ? JSON.parse(a.ai_analysis).severity : null) === 'attention' ? 1 : 0;
+      const scoreB = deriveSeverityFromValues(b.ai_analysis ? JSON.parse(b.ai_analysis).values : null, b.ai_analysis ? JSON.parse(b.ai_analysis).severity : null) === 'critical' ? 2 : deriveSeverityFromValues(b.ai_analysis ? JSON.parse(b.ai_analysis).values : null, b.ai_analysis ? JSON.parse(b.ai_analysis).severity : null) === 'attention' ? 1 : 0;
+
+      if (scoreA !== scoreB) return scoreB - scoreA;
+
+      // Priority 2: date
+      return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+    });
+  }, [patient]);
+
+  const [reportLimit, setReportLimit] = useState(10);
+  const visibleReports = sortedReports.slice(0, reportLimit);
+
+  const getSeverityColor = (aiAnalysis: string | undefined | null) => {
+    if (!aiAnalysis) return colors.textSecondary;
+    try {
+      const parsed = JSON.parse(aiAnalysis);
+      const sev = deriveSeverityFromValues(parsed.values, parsed.severity);
+      if (sev === 'critical') return colors.error;
+      if (sev === 'attention') return colors.warning;
+      if (sev === 'normal') return colors.success;
+    } catch { }
+    return colors.textSecondary;
+  };
+
+  const smartInsight = useMemo(() => getSmartInsight(parsedAnalysis), [parsedAnalysis]);
+  const trendInsight = useMemo(() => detectTrend(patient?.reports || []), [patient?.reports]);
+  const suggestedActions = useMemo(() => getSuggestedActions(parsedAnalysis), [parsedAnalysis]);
+
+  const handleAskAI = () => {
+    if (!patient) return;
+    const age = patient.date_of_birth ? new Date().getFullYear() - new Date(patient.date_of_birth).getFullYear() : 'Unknown';
+    const context = `Patient: ${patient.name}, Age: ${age}, Gender: ${patient.gender}
+Latest Report Summary: ${parsedAnalysis?.summary || 'No reports'}
+Important Points: ${(parsedAnalysis?.important_points || []).join(', ')}`;
+    router.push({
+      pathname: '/(doctor)/chat',
+      params: { contextPayload: context }
+    });
+  };
+
 
   const handleCall = () => {
     if (!patient?.phone) return;
@@ -259,7 +321,7 @@ export default function PatientDetailScreen() {
       {
         text: 'Call',
         onPress: () => {
-          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => { });
           Linking.openURL(`tel:${patient.phone}`);
         },
       },
@@ -302,7 +364,7 @@ export default function PatientDetailScreen() {
         <TouchableOpacity
           style={styles.backRow}
           onPress={() => {
-            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
             router.back();
           }}
           activeOpacity={0.7}
@@ -350,36 +412,84 @@ export default function PatientDetailScreen() {
                     </Text>
                   </View>
                 )}
-                {patient!.last_visit && (
+                {patient!.last_visit_date && (
                   <View style={[styles.metaChip, { backgroundColor: colors.backgroundSecondary }]}>
                     <Ionicons name="time-outline" size={12} color={colors.textSecondary} />
                     <Text style={[Typography.caption, { color: colors.textSecondary }]}>
-                      {new Date(patient!.last_visit).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                      {new Date(patient!.last_visit_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
                     </Text>
                   </View>
                 )}
               </View>
 
-              {/* Call button */}
-              {patient!.phone && (
+              {/* Action buttons */}
+              <View style={{ gap: Spacing.sm }}>
+                {/* Start Consultation — primary CTA */}
                 <TouchableOpacity
-                  style={[styles.callBtn, { backgroundColor: colors.doctorLight, borderColor: colors.doctor }]}
-                  onPress={handleCall}
-                  activeOpacity={0.8}
+                  style={[styles.callBtn, { backgroundColor: colors.primary }]}
+                  onPress={() => router.push({ pathname: '/(doctor)/consultation/[id]', params: { id: patient!.id } })}
+                  activeOpacity={0.85}
                 >
-                  <Ionicons name="call-outline" size={15} color={colors.doctor} />
-                  <Text style={[Typography.button, { color: colors.doctor }]}>Call Patient</Text>
+                  <Ionicons name="medical" size={16} color="#fff" />
+                  <Text style={[Typography.button, { color: '#fff' }]}>Start Consultation</Text>
                 </TouchableOpacity>
-              )}
+
+                {/* Secondary row: Call + Ask AI */}
+                <View style={{ flexDirection: 'row', gap: Spacing.sm }}>
+                  {patient!.phone && (
+                    <TouchableOpacity
+                      style={[styles.callBtn, { backgroundColor: colors.backgroundSecondary, flex: 1 }]}
+                      onPress={handleCall}
+                      activeOpacity={0.8}
+                    >
+                      <Ionicons name="call" size={15} color={colors.primary} />
+                      <Text style={[Typography.button, { color: colors.primary }]}>Call</Text>
+                    </TouchableOpacity>
+                  )}
+                  <TouchableOpacity
+                    style={[styles.callBtn, { backgroundColor: colors.backgroundSecondary, flex: 1 }]}
+                    onPress={handleAskAI}
+                    activeOpacity={0.8}
+                  >
+                    <Ionicons name="sparkles" size={15} color={colors.primary} />
+                    <Text style={[Typography.button, { color: colors.primary }]}>Ask AI</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
             </View>
+
+            {/* ── Critical Alerts ────────────────────────────────────────────── */}
+            {parsedAnalysis?.important_points && parsedAnalysis.important_points.length > 0 && (
+              <View style={{ marginBottom: Spacing.lg }}>
+                <View style={[styles.alertBox, { backgroundColor: `${colors.error}10`, borderColor: `${colors.error}30` }]}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, marginBottom: Spacing.xs }}>
+                    <Ionicons name="warning" size={16} color={colors.error} />
+                    <Text style={[Typography.subtitle, { color: colors.error }]}>Critical Alerts</Text>
+                  </View>
+                  {parsedAnalysis.important_points.slice(0, 2).map((pt: string, idx: number) => (
+                    <Text key={idx} style={[Typography.bodySmall, { color: colors.text, marginTop: 4 }]}>
+                      • {pt}
+                    </Text>
+                  ))}
+                  {suggestedActions && suggestedActions.length > 0 && (
+                    <View style={{ marginTop: Spacing.sm, paddingTop: Spacing.sm, borderTopWidth: 1, borderTopColor: `${colors.error}30` }}>
+                      <Text style={[Typography.label, { color: colors.error, marginBottom: 4 }]}>Suggested Actions:</Text>
+                      {suggestedActions.map((act: string, idx: number) => (
+                        <Text key={idx} style={[Typography.caption, { color: colors.textSecondary }]}>• {act}</Text>
+                      ))}
+                    </View>
+                  )}
+                </View>
+              </View>
+            )}
 
             {/* ── Personal Info ─────────────────────────────────────────────── */}
             <SectionCard title="Personal Info" icon="person-circle-outline" colors={colors}>
-              <InfoRow icon="calendar-outline"  label="Date of Birth" value={formatDate(patient!.date_of_birth)} colors={colors} />
-              <InfoRow icon="male-female-outline" label="Gender"      value={patient!.gender}      colors={colors} />
-              <InfoRow icon="water-outline"     label="Blood Group"   value={patient!.blood_group}  colors={colors} />
-              <InfoRow icon="call-outline"      label="Phone"         value={patient!.phone}        colors={colors} />
-              <InfoRow icon="mail-outline"      label="Email"         value={patient!.email}        colors={colors} last />
+              <InfoRow icon="calendar-outline" label="Date of Birth" value={formatDate(patient!.date_of_birth)} colors={colors} />
+              <InfoRow icon="male-female-outline" label="Gender" value={patient!.gender} colors={colors} />
+              <InfoRow icon="water-outline" label="Blood Group" value={patient!.blood_group} colors={colors} />
+              <InfoRow icon="call-outline" label="Phone" value={patient!.phone} colors={colors} />
+              <InfoRow icon="mail-outline" label="Email" value={patient!.email} colors={colors} last />
             </SectionCard>
 
             {/* ── Medical Info ─────────────────────────────────────────────── */}
@@ -402,6 +512,106 @@ export default function PatientDetailScreen() {
                   ))}
                 </View>
               </SectionCard>
+            )}
+
+            {/* ── Smart Insights ────────────────────────────────────────────── */}
+            {smartInsight ? (
+              <View style={{ marginBottom: Spacing.lg }}>
+                <Text style={[Typography.h3, { color: colors.text, marginBottom: Spacing.md }]}>Smart Insights</Text>
+
+                <View style={[styles.insightCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                  <View style={styles.insightRow}>
+                    <Ionicons name="information-circle-outline" size={18} color={colors.primary} />
+                    <View style={{ flex: 1, marginLeft: Spacing.sm }}>
+                      <Text style={[Typography.label, { color: colors.textTertiary }]}>SUMMARY</Text>
+                      <Text style={[Typography.bodySmall, { color: colors.text, marginTop: 2 }]}>{smartInsight.summary}</Text>
+                    </View>
+                  </View>
+
+                  <View style={[styles.insightDivider, { backgroundColor: colors.borderLight }]} />
+
+                  <View style={styles.insightRow}>
+                    <Ionicons name="warning-outline" size={18} color={colors.warning} />
+                    <View style={{ flex: 1, marginLeft: Spacing.sm }}>
+                      <Text style={[Typography.label, { color: colors.textTertiary }]}>RISK</Text>
+                      <Text style={[Typography.bodySmall, { color: colors.text, marginTop: 2 }]}>{smartInsight.risk}</Text>
+                    </View>
+                  </View>
+
+                  <View style={[styles.insightDivider, { backgroundColor: colors.borderLight }]} />
+
+                  <View style={styles.insightRow}>
+                    <Ionicons name="medkit-outline" size={18} color={colors.success} />
+                    <View style={{ flex: 1, marginLeft: Spacing.sm }}>
+                      <Text style={[Typography.label, { color: colors.textTertiary }]}>RECOMMENDATION</Text>
+                      <Text style={[Typography.bodySmall, { color: colors.text, marginTop: 2 }]}>{smartInsight.recommendation}</Text>
+                    </View>
+                  </View>
+                </View>
+
+                {trendInsight && (
+                  <View style={[styles.trendBox, { backgroundColor: `${colors.primary}10`, borderColor: `${colors.primary}30` }]}>
+                    <Ionicons name="trending-up" size={16} color={colors.primary} />
+                    <Text style={[Typography.bodySmall, { color: colors.primary, flex: 1, marginLeft: Spacing.sm }]}>{trendInsight}</Text>
+                  </View>
+                )}
+              </View>
+            ) : null}
+
+            {/* ── Report History ────────────────────────────────────────────── */}
+            {visibleReports.length > 0 && (
+              <View style={{ marginBottom: Spacing.lg }}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: Spacing.md }}>
+                  <Text style={[Typography.h3, { color: colors.text }]}>Reports</Text>
+                  {sortedReports.length > reportLimit && (
+                    <TouchableOpacity onPress={() => setReportLimit(prev => prev + 10)}>
+                      <Text style={[Typography.button, { color: colors.primary }]}>Load More</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: Spacing.md }}>
+                  {visibleReports.map((report) => {
+                    const sevColor = getSeverityColor(report.ai_analysis);
+                    return (
+                      <TouchableOpacity
+                        key={report.id}
+                        style={[styles.reportCard, { backgroundColor: colors.surface, borderColor: colors.border }]}
+                        onPress={() => {
+                          router.push({
+                            pathname: '/(doctor)/report',
+                            params: {
+                              title: report.title || 'Untitled Report',
+                              fileUrl: report.file_url || '',
+                              createdAt: report.created_at,
+                              aiAnalysis: report.ai_analysis || '',
+                              aiAnalysisStatus: report.ai_analysis_status || '',
+                            }
+                          });
+                        }}
+                        activeOpacity={0.8}
+                      >
+                        <View style={[styles.reportIconWrap, { backgroundColor: `${sevColor}15` }]}>
+                          <Ionicons name="document-text" size={24} color={sevColor} />
+                        </View>
+                        <View style={{ flex: 1, justifyContent: 'center' }}>
+                          <Text style={[Typography.subtitle, { color: colors.text }]} numberOfLines={1}>
+                            {report.title || 'Untitled Report'}
+                          </Text>
+                          <Text style={[Typography.caption, { color: colors.textSecondary, marginTop: 2 }]}>
+                            {new Date(report.created_at).toLocaleDateString()}
+                          </Text>
+                        </View>
+                        {report.ai_analysis_status === 'completed' && (
+                          <View style={[styles.aiBadge, { backgroundColor: `${colors.primary}18` }]}>
+                            <Ionicons name="sparkles" size={10} color={colors.primary} />
+                            <Text style={[Typography.label, { color: colors.primary, fontSize: 10, fontFamily: 'Inter_600SemiBold' }]}>AI</Text>
+                          </View>
+                        )}
+                      </TouchableOpacity>
+                    );
+                  })}
+                </ScrollView>
+              </View>
             )}
 
             {/* ── Appointment History ───────────────────────────────────────── */}
@@ -487,7 +697,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing['2xl'],
     paddingVertical: Spacing.md,
     borderRadius: 30,
-    borderWidth: 1.5,
     marginTop: Spacing.sm,
   },
 
@@ -522,5 +731,60 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.md,
     borderRadius: 30,
     marginTop: Spacing.lg,
+  },
+  alertBox: {
+    padding: Spacing.md,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  insightCard: {
+    padding: Spacing.lg,
+    borderRadius: 16,
+    borderWidth: 1,
+  },
+  insightRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+  },
+  insightDivider: {
+    height: 1,
+    marginVertical: Spacing.md,
+  },
+  trendBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: Spacing.md,
+    borderRadius: 12,
+    borderWidth: 1,
+    marginTop: Spacing.md,
+  },
+
+  /* reports */
+  reportCard: {
+    width: 200,
+    height: 90,
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: Spacing.md,
+    flexDirection: 'row',
+    gap: Spacing.md,
+  },
+  reportIconWrap: {
+    width: 48,
+    height: 48,
+    borderRadius: 12,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  aiBadge: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 8,
   },
 });

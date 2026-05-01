@@ -147,9 +147,9 @@ export default function BookAppointmentScreen() {
           elevation: colors.shadowMd.elevation,
         }]}>
           <View style={styles.doctorRow}>
-            <Avatar name={doctor.name} uri={doctor.avatar_url} size="lg" />
+            <Avatar name={doctor.name || 'Doctor'} uri={doctor.avatar_url || ''} size="lg" />
             <View style={styles.doctorInfo}>
-              <Text style={[Typography.subtitle, { color: colors.text }]}>Dr. {doctor.name}</Text>
+              <Text style={[Typography.subtitle, { color: colors.text }]}>Dr. {doctor.name || 'Unknown'}</Text>
               <Text style={[Typography.bodySmall, { color: colors.primary, fontFamily: 'Inter_600SemiBold' }]}>
                 {doctor.specialty}
               </Text>
@@ -206,7 +206,7 @@ export default function BookAppointmentScreen() {
 
         {/* Time slots */}
         <Text style={[Typography.h3, styles.sectionLabel, { color: colors.text }]}>Available Slots</Text>
-        {doctor.available_slots.length === 0 ? (
+        {!doctor.available_slots || doctor.available_slots.length === 0 ? (
           <Text style={[Typography.bodySmall, { color: colors.textSecondary, marginBottom: Spacing.lg }]}>
             No slots available.
           </Text>

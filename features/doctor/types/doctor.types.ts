@@ -1,5 +1,26 @@
-export type AppointmentStatus = 'pending' | 'confirmed' | 'completed' | 'cancelled';
+// All statuses that can come from the backend
+export type AppointmentStatus =
+  | 'pending'
+  | 'scheduled'
+  | 'confirmed'
+  | 'in_progress'
+  | 'completed'
+  | 'cancelled'
+  | 'rejected';
+
 export type AppointmentType = 'in_person' | 'video_call';
+
+export type DoctorPatientReportItem = {
+  id: string;
+  title?: string;
+  upload_type?: string;
+  file_url?: string;
+  file_type?: string;
+  ai_analysis?: string;
+  ai_analysis_status?: string;
+  is_report_analysis: boolean;
+  created_at: string;
+};
 
 export type PatientInfo = {
   id: string;
@@ -11,22 +32,33 @@ export type PatientInfo = {
   blood_group?: string;
   allergies?: string[];
   avatar_url?: string;
-  last_visit?: string;
+  last_visit_date?: string;
+  total_visits?: number;
+  reports?: DoctorPatientReportItem[];
+  appointments?: DoctorAppointment[];
 };
+
 
 export type DoctorAppointment = {
   id: string;
   patient_id: string;
   patient_name: string;
   patient_avatar?: string;
+  /** ISO date string (YYYY-MM-DD) — normalized from appointment_date */
   date: string;
+  /** HH:MM time string — normalized from start_time */
   time_slot: string;
+  /** Raw appointment_date from backend (kept for filtering fallback) */
+  appointment_date?: string;
   status: AppointmentStatus;
   type: AppointmentType;
   notes?: string;
   patient_symptoms?: string;
   created_at: string;
+  consultation_started_at?: string;
+  consultation_ended_at?: string;
 };
+
 
 export type ScheduleSlot = {
   id: string;

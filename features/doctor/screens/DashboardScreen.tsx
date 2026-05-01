@@ -1,5 +1,6 @@
 import React, { useCallback, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   Pressable,
   RefreshControl,
@@ -23,9 +24,14 @@ import { StatCard } from '@/features/doctor/components/StatCard';
 import { DoctorAppointmentCard } from '@/features/doctor/components/DoctorAppointmentCard';
 import { DoctorAppointmentSkeleton } from '@/features/doctor/components/DoctorAppointmentSkeleton';
 import { DoctorHomeHeader } from '@/features/doctor/components/DoctorHomeHeader';
-import { appointmentsApi } from '@/shared/api/appointments.api';
-import type { Appointment } from '@/shared/api/appointments.api';
+import {
+  useDoctorAppointments,
+  useUpdateAppointmentStatus,
+} from '@/features/doctor/hooks/useDoctorAppointments';
+import type { DoctorAppointment } from '@/features/doctor/types/doctor.types';
 import AppointmentStatusBadge from '../../../src/components/AppointmentStatusBadge';
+import { appointmentsApi } from '@/shared/api/appointments.api';
+import { logError, logWarn } from '@/features/doctor/utils/logger';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -69,17 +75,19 @@ const skelStyles = StyleSheet.create({
 // ─── PendingAppointmentCard ───────────────────────────────────────────────────
 
 interface PendingCardProps {
-  appt: Appointment;
+  appt: DoctorAppointment;
   onConfirm: () => void;
   onReject: () => void;
+  actionLoading: 'confirm' | 'reject' | null;
   colors: any;
 }
 
-function PendingAppointmentCard({ appt, onConfirm, onReject, colors }: PendingCardProps) {
-  const patientName = (appt.patient_name as string) ?? 'Patient';
-  const date = appt.appointment_date ?? '—';
-  const time = appt.start_time ?? '—';
-  const typeLabel = getTypeLabel((appt.appointment_type as string) ?? 'in_person');
+function PendingAppointmentCard({ appt, onConfirm, onReject, actionLoading, colors }: PendingCardProps) {
+  const patientName = appt.patient_name ?? 'Patient';
+  const date = appt.date || appt.appointment_date || '—';
+  const time = appt.time_slot ?? '—';
+  const typeLabel = getTypeLabel(appt.type ?? 'in_person');
+  const isDisabled = actionLoading !== null;
 
   return (
     <View style={[pendingStyles.card, { backgroundColor: colors.surface, borderColor: '#FDE68A' }]}>
@@ -116,16 +124,34 @@ function PendingAppointmentCard({ appt, onConfirm, onReject, colors }: PendingCa
       {/* Actions */}
       <View style={[pendingStyles.actions, { borderTopColor: colors.border }]}>
         <Pressable
-          style={({ pressed }) => [pendingStyles.btn, pendingStyles.rejectBtn, { opacity: pressed ? 0.7 : 1 }]}
+          style={({ pressed }) => [
+            pendingStyles.btn,
+            pendingStyles.rejectBtn,
+            { opacity: isDisabled || pressed ? 0.6 : 1 },
+          ]}
           onPress={onReject}
+          disabled={isDisabled}
         >
-          <Text style={pendingStyles.rejectText}>Reject</Text>
+          {actionLoading === 'reject' ? (
+            <ActivityIndicator size="small" color="#B91C1C" />
+          ) : (
+            <Text style={pendingStyles.rejectText}>Reject</Text>
+          )}
         </Pressable>
         <Pressable
-          style={({ pressed }) => [pendingStyles.btn, pendingStyles.confirmBtn, { opacity: pressed ? 0.7 : 1 }]}
+          style={({ pressed }) => [
+            pendingStyles.btn,
+            pendingStyles.confirmBtn,
+            { opacity: isDisabled || pressed ? 0.6 : 1 },
+          ]}
           onPress={onConfirm}
+          disabled={isDisabled}
         >
-          <Text style={pendingStyles.confirmText}>Confirm</Text>
+          {actionLoading === 'confirm' ? (
+            <ActivityIndicator size="small" color="#fff" />
+          ) : (
+            <Text style={pendingStyles.confirmText}>Confirm</Text>
+          )}
         </Pressable>
       </View>
     </View>
@@ -163,54 +189,101 @@ export default function DashboardScreen() {
   const { colors } = useTheme();
   const user = useAuth((s) => s.user);
   const firstName = user?.name?.split(' ')[0] ?? 'Doctor';
+  const queryClient = useQueryClient();
 
   const { data: stats, isLoading: statsLoading, refetch: refetchStats } = useDoctorStats();
 
-  const [pendingAppointments, setPendingAppointments] = useState<Appointment[]>([]);
-  const [todayAppointments, setTodayAppointments] = useState<Appointment[]>([]);
-  const [unreadCount, setUnreadCount] = useState(0);
-  const [loading, setLoading] = useState(true);
+  // Single source of truth: all of today's appointments via the doctor dashboard API.
+  // This uses React Query so cache is shared with ScheduleScreen.
+  const today = todayISO();
+  const {
+    data: allTodayAppts = [],
+    isLoading: apptLoading,
+    refetch: refetchAppts,
+    isFetching: apptFetching,
+  } = useDoctorAppointments(undefined, today);
 
+  // Per-appointment action lock: prevents double taps and concurrent mutations.
+  const [actionLoadingMap, setActionLoadingMap] = useState<Record<string, 'confirm' | 'reject'>>({});
+
+  const [unreadCount, setUnreadCount] = useState(0);
   const scrollRef = useRef<ScrollView>(null);
   const [scheduleY, setScheduleY] = useState(0);
 
-  const fetchData = useCallback(async () => {
+  // Fetch unread notification count (lightweight — not part of appointment cache)
+  const fetchNotifCount = useCallback(async () => {
     try {
-      const [pending, today, notif] = await Promise.all([
-        appointmentsApi.getPendingAppointments(),
-        appointmentsApi.getTodayAppointments(),
-        appointmentsApi.getUnreadNotificationCount(),
-      ]);
-      setPendingAppointments(Array.isArray(pending) ? pending : []);
-      setTodayAppointments(Array.isArray(today) ? today : []);
+      const notif = await appointmentsApi.getUnreadNotificationCount();
       setUnreadCount(notif.count ?? 0);
-    } catch (e) {
-      console.error('[Dashboard] fetchData error:', e);
-    } finally {
-      setLoading(false);
+    } catch {
+      // Non-critical — silently ignore
     }
   }, []);
 
-  useFocusEffect(useCallback(() => { fetchData(); }, [fetchData]));
+  useFocusEffect(useCallback(() => {
+    fetchNotifCount();
+  }, [fetchNotifCount]));
 
   const onRefresh = useCallback(() => {
     refetchStats();
-    fetchData();
-  }, [refetchStats, fetchData]);
+    refetchAppts();
+    fetchNotifCount();
+  }, [refetchStats, refetchAppts, fetchNotifCount]);
 
-  const handleConfirm = async (id: string) => {
-    try {
-      await appointmentsApi.confirmAppointment(id);
-      setPendingAppointments((prev) => prev.filter((a) => a.id !== id));
-      const today = await appointmentsApi.getTodayAppointments();
-      setTodayAppointments(Array.isArray(today) ? today : []);
-    } catch (e) {
-      console.error('[Dashboard] confirmAppointment error:', e);
-      Alert.alert('Error', 'Failed to confirm appointment. Please try again.');
-    }
-  };
+  // ─── Mutation ────────────────────────────────────────────────────────────────
 
-  const handleReject = (id: string) => {
+  const { mutate: updateStatus } = useUpdateAppointmentStatus();
+
+  const handleConfirm = useCallback((appt: DoctorAppointment) => {
+    const id = appt.id;
+
+    if (appt.status === 'confirmed') return;
+    if (actionLoadingMap[id]) return;
+
+    setActionLoadingMap((prev) => ({ ...prev, [id]: 'confirm' }));
+
+    updateStatus(
+      { appointmentId: id, status: 'confirmed' },
+      {
+        onSuccess: () => {
+          // Cache is already patched by onMutate (optimistic).
+          // onSettled will invalidate to pull fresh data.
+          // Show success only — no error here means the request succeeded.
+          Alert.alert('✅ Confirmed', 'Appointment has been confirmed successfully.');
+        },
+        onError: (error: any) => {
+          if (error?.response?.status >= 400) {
+            logError('DashboardScreen:Confirm', error, { appointmentId: id });
+            const detail =
+              error?.response?.data?.detail ??
+              error?.response?.data?.message ??
+              error?.message ??
+              'Failed to confirm appointment.';
+            Alert.alert('Error', `${detail}\n\nAction failed. Retry?`, [
+              { text: 'Cancel', style: 'cancel' },
+              { text: 'Retry', onPress: () => { setActionLoadingMap(prev => ({...prev, [id]: undefined as any})); handleConfirm(appt); } },
+            ]);
+          } else {
+            logWarn('DashboardScreen:Confirm', 'Parsing error or non-400 failure', { msg: error?.message, appointmentId: id });
+          }
+        },
+        onSettled: () => {
+          setActionLoadingMap((prev) => {
+            const next = { ...prev };
+            delete next[id];
+            return next;
+          });
+        },
+      }
+    );
+  }, [actionLoadingMap, updateStatus]);
+
+  const handleReject = useCallback((appt: DoctorAppointment) => {
+    const id = appt.id;
+
+    if (appt.status === 'rejected' || appt.status === 'cancelled') return;
+    if (actionLoadingMap[id]) return;
+
     Alert.alert(
       'Reject Appointment',
       'Are you sure? The patient will be notified.',
@@ -219,24 +292,74 @@ export default function DashboardScreen() {
         {
           text: 'Reject',
           style: 'destructive',
-          onPress: async () => {
-            try {
-              await appointmentsApi.rejectAppointment(id);
-              setPendingAppointments((prev) => prev.filter((a) => a.id !== id));
-            } catch (e) {
-              console.error('[Dashboard] rejectAppointment error:', e);
-              Alert.alert('Error', 'Failed to reject appointment. Please try again.');
-            }
+          onPress: () => {
+            setActionLoadingMap((prev) => ({ ...prev, [id]: 'reject' }));
+
+            updateStatus(
+              { appointmentId: id, status: 'cancelled' },
+              {
+                onSuccess: () => {
+                  Alert.alert('Rejected', 'Appointment has been rejected.');
+                },
+                onError: (error: any) => {
+                  if (error?.response?.status >= 400) {
+                    logError('DashboardScreen:Reject', error, { appointmentId: id });
+                    const detail =
+                      error?.response?.data?.detail ??
+                      error?.response?.data?.message ??
+                      error?.message ??
+                      'Failed to reject appointment.';
+                    Alert.alert('Error', `${detail}\n\nAction failed. Retry?`, [
+                      { text: 'Cancel', style: 'cancel' },
+                      { text: 'Retry', onPress: () => { setActionLoadingMap(prev => ({...prev, [id]: undefined as any})); handleReject(appt); } },
+                    ]);
+                  } else {
+                    logWarn('DashboardScreen:Reject', 'Parsing error or non-400 failure', { msg: error?.message, appointmentId: id });
+                  }
+                },
+                onSettled: () => {
+                  setActionLoadingMap((prev) => {
+                    const next = { ...prev };
+                    delete next[id];
+                    return next;
+                  });
+                },
+              }
+            );
           },
         },
       ]
     );
-  };
+  }, [actionLoadingMap, updateStatus]);
 
-  // Exclude pending from Today's Schedule — they live in New Bookings
-  const scheduledToday = todayAppointments.filter(
-    (a) => (a.status as string)?.toLowerCase() !== 'pending'
+  // ─── Derived data ─────────────────────────────────────────────────────────
+
+  // Pending: patient-booked appointments awaiting doctor confirmation
+  const pendingAppointments = useMemo(() => {
+    return (allTodayAppts ?? [])
+      .filter((a) => {
+        if (!a) return false;
+        const normalizedStatus = a.status?.toLowerCase?.().trim();
+        return normalizedStatus === 'pending';
+      })
+      .sort((a, b) => {
+        // Sort by earliest date & time first
+        const dateA = new Date(`${a.date || a.appointment_date}T${a.time_slot}`).getTime();
+        const dateB = new Date(`${b.date || b.appointment_date}T${b.time_slot}`).getTime();
+        return (isNaN(dateA) ? 0 : dateA) - (isNaN(dateB) ? 0 : dateB);
+      });
+  }, [allTodayAppts]);
+
+  // Today's schedule: only confirmed or actively in-progress
+  const scheduledToday = allTodayAppts.filter(
+    (a) => {
+      if (!a) return false;
+      const status = a.status?.toLowerCase?.().trim();
+      return status === 'confirmed' || status === 'in_progress';
+    }
   );
+
+  const loading = apptLoading;
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
@@ -246,7 +369,7 @@ export default function DashboardScreen() {
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
-            refreshing={loading && !statsLoading}
+            refreshing={apptFetching && !loading}
             onRefresh={onRefresh}
             tintColor={colors.doctor}
             colors={[colors.doctor]}
@@ -289,10 +412,10 @@ export default function DashboardScreen() {
                 >
                   <StatCard
                     title="Today's Appointments"
-                    value={loading ? (stats?.today_appointments ?? 0) : todayAppointments.length}
+                    value={loading ? (stats?.today_appointments ?? 0) : allTodayAppts.length}
                     icon="calendar-outline"
                     color={colors.primary}
-                    trend={todayAppointments.length > 0 ? 'up' : 'neutral'}
+                    trend={allTodayAppts.length > 0 ? 'up' : 'neutral'}
                   />
                 </Pressable>
                 <StatCard
@@ -349,33 +472,35 @@ export default function DashboardScreen() {
                 key={appt.id}
                 appt={appt}
                 colors={colors}
-                onConfirm={() => handleConfirm(appt.id)}
-                onReject={() => handleReject(appt.id)}
+                actionLoading={actionLoadingMap[appt.id] ?? null}
+                onConfirm={() => handleConfirm(appt)}
+                onReject={() => handleReject(appt)}
               />
             ))}
           </FadeIn>
         )}
 
         {/* Today's Schedule */}
-        <FadeIn
-          delay={250}
-          style={[styles.sectionHeader, styles.scheduleHeader]}
-          onLayout={(e: any) => setScheduleY(e.nativeEvent.layout.y)}
-        >
-          <View>
-            <Text style={[Typography.h3, { color: colors.text }]}>Today's Schedule</Text>
-            <Text style={[Typography.caption, { color: colors.textTertiary }]}>{todayFormatted()}</Text>
-          </View>
-          <TouchableOpacity
-            style={[styles.viewAllBtn, { backgroundColor: colors.doctorLight }]}
-            onPress={() => router.push('/(doctor)/(tabs)/schedule' as any)}
+        <View onLayout={(e: any) => setScheduleY(e.nativeEvent.layout.y)}>
+          <FadeIn
+            delay={250}
+            style={[styles.sectionHeader, styles.scheduleHeader]}
           >
-            <Text style={[Typography.caption, { color: colors.doctor, fontFamily: 'Inter_600SemiBold' }]}>
-              Full Schedule
-            </Text>
-            <Ionicons name="chevron-forward" size={12} color={colors.doctor} />
-          </TouchableOpacity>
-        </FadeIn>
+            <View>
+              <Text style={[Typography.h3, { color: colors.text }]}>Today's Schedule</Text>
+              <Text style={[Typography.caption, { color: colors.textTertiary }]}>{todayFormatted()}</Text>
+            </View>
+            <TouchableOpacity
+              style={[styles.viewAllBtn, { backgroundColor: colors.doctorLight }]}
+              onPress={() => router.push('/(doctor)/(tabs)/schedule' as any)}
+            >
+              <Text style={[Typography.caption, { color: colors.doctor, fontFamily: 'Inter_600SemiBold' }]}>
+                Full Schedule
+              </Text>
+              <Ionicons name="chevron-forward" size={12} color={colors.doctor} />
+            </TouchableOpacity>
+          </FadeIn>
+        </View>
 
         {loading ? (
           <>
