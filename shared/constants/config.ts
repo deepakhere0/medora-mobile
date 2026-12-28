@@ -1,5 +1,5 @@
 export const API_URL =
-  process.env.EXPO_PUBLIC_API_URL || 'https://web-production-3d0925.up.railway.app/api/v1';
+  process.env.EXPO_PUBLIC_API_URL || 'https://medora-backend-0hga.onrender.com/api/v1';
 
 export const APP_NAME = 'Medora';
 
